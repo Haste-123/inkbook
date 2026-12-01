@@ -1450,3 +1450,14 @@ body[data-lv="planner"] #sortBtn, body[data-lv="planner"] #layoutBtn, body[data-
 .st-slot.mini .st-chip { padding: 0; width: 30px; height: 30px; justify-content: center; }
 .st-slot.mini .st-chip span { display: none; }
 body.phone .st-slot.lib .st-chip { padding: 5px 9px; font-size: 12px; }
+
+/* v41 the + sheet: Task or Note */
+.as-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin: 0 0 12px; border-radius: 12px; background: var(--surface-2); }
+.as-seg button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; height: 36px; border: 0; border-radius: 9px; background: none; color: var(--muted); font-weight: 650; font-size: 14.5px; }
+.as-seg button svg.i { width: 16px; height: 16px; }
+.as-seg button.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+.as-note { display: flex; flex-direction: column; gap: 8px; }
+.as-note[hidden], [data-cmp][hidden] { display: none; }
+.as-note textarea { width: 100%; min-height: 104px; font-size: 16px; resize: none; }
+.as-nrow { display: flex; align-items: center; gap: 8px; }
+.as-nrow small { flex: 1; min-width: 0; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

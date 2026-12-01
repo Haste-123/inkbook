@@ -67,12 +67,48 @@ async function todayClick(e) {
 }
 
 // ---------- add a task from anywhere (bottom sheet) ----------
+// The + button: a task (with a date) or a note for the Board (no date). It remembers which you used last.
+let addMode = (() => { try { return localStorage.getItem('inkbook.addMode') || 'task'; } catch { return 'task'; } })();
 function addTaskSheet() {
-  const m = openModal(`<div class="as-grab"></div><h2>New task</h2><div data-cmp></div><div class="modal-actions"><button class="btn" data-close>Done</button></div>`, 'small add-sheet');
+  const m = openModal(`<div class="as-grab"></div>
+    <div class="as-seg"><button data-mode="task">${icon('check')}<span>Task</span></button><button data-mode="note">${icon('pin')}<span>Note</span></button></div>
+    <div data-cmp></div>
+    <div class="as-note" hidden>
+      <textarea rows="4" placeholder="Write a note… the first line is the title. e.g. Final exam: chapters 3–7"></textarea>
+      <div class="as-nrow"><button class="cmp-pill" data-nphoto>${icon('image')}<span>Photo</span></button><small>Saved to your Board</small><button class="btn primary small" data-nadd>Add</button></div>
+    </div>
+    <div class="modal-actions"><button class="btn" data-close>Done</button></div>`, 'small add-sheet');
   $('[data-cmp]', m.el).classList.add('cmp-always');
-  const cmp = makeComposer($('[data-cmp]', m.el), { placeholder: 'e.g. Lab report due fri 5pm', subj: () => LIB.view === 'planner' && planFilter && planFilter !== 'general' ? planFilter : defaultSubj(), onAdd: () => { if (!$('#library').hidden) showLibrary(); } });
+  const subjNow = () => LIB.view === 'planner' && planFilter && planFilter !== 'general' ? planFilter : defaultSubj();
+  const cmp = makeComposer($('[data-cmp]', m.el), { placeholder: 'e.g. Lab report due fri 5pm', subj: subjNow, onAdd: () => { if (!$('#library').hidden) showLibrary(); } });
   m.el.closest('.modal-back').classList.add('sheet-back');
-  setTimeout(() => cmp.focus(), 80);
+  const ta = $('.as-note textarea', m.el), ph = $('[data-nphoto]', m.el); let imgs = [], picking = false;
+  ta.addEventListener('keydown', e => e.stopPropagation());
+  const drawPhotos = () => { ph.classList.toggle('set', imgs.length > 0); $('span', ph).innerHTML = imgs.length ? `${imgs.length} photo${imgs.length > 1 ? 's' : ''}<i class="cph-x" data-nphrm title="Remove photos">✕</i>` : 'Photo'; };
+  const setMode = (k, focus = true) => {
+    addMode = k; try { localStorage.setItem('inkbook.addMode', k); } catch { }
+    $$('[data-mode]', m.el).forEach(b => b.classList.toggle('on', b.dataset.mode === k));
+    $('[data-cmp]', m.el).hidden = k !== 'task'; $('.as-note', m.el).hidden = k !== 'note';
+    if (focus) setTimeout(() => k === 'task' ? cmp.focus() : ta.focus(), 60);
+  };
+  // a note is saved when you tap Add, or when you close the sheet with something written (nothing is lost)
+  const saveNote = async () => {
+    const text = ta.value.trim(); if (!text && !imgs.length) return false;
+    await loadPlan(); if (!FOLDERS.length) FOLDERS = await db.all('folders');
+    const s = subjNow(), fid = folderInText(text)?.id || (s && !s.startsWith('tag:') && s !== 'general' && folderById(s) ? s : null);
+    notesOf().push({ id: uid(), text, ...(imgs.length ? { imgs } : {}), folderId: fid, created: Date.now(), updated: Date.now() });
+    await savePlan(); ta.value = ''; imgs = []; drawPhotos(); toast('📌 Added to your board', 1300); return true;
+  };
+  m.el.addEventListener('click', guard(async e => {
+    const c = s => e.target.closest(s);
+    if (c('[data-mode]')) return setMode(c('[data-mode]').dataset.mode);
+    if (c('[data-nphrm]')) { imgs.forEach(k => db.del('blobs', k)); imgs = []; return drawPhotos(); }
+    if (c('[data-nphoto]')) { picking = true; try { const files = await pickFiles('image/*', true); if (files?.length) { imgs.push(...await addTaskPhotos(files)); drawPhotos(); } } finally { picking = false; } return; }
+    if (c('[data-nadd]')) { if (await saveNote()) { if (!$('#library').hidden) showLibrary(); ta.focus(); } else ta.focus(); }
+  }));
+  const _close = m.onClose;
+  m.onClose = guard(async () => { _close?.(); if (await saveNote() && !$('#library').hidden) showLibrary(); });
+  drawPhotos(); setMode(addMode === 'note' ? 'note' : 'task');
 }
 
 // ---------- reading mode for notebooks on the phone ----------
@@ -92,7 +128,7 @@ function bootPhone() {
   bar.innerHTML = `<button data-pv="today">${icon('today')}<span>Today</span></button><button data-pv="notes">${icon('book')}<span>Notes</span></button><button data-pv="planner">${icon('calendar')}<span>Planner</span><i class="tb-count" id="tabCount"></i></button>`;
   $('#library').appendChild(bar);
   bar.onclick = e => { const b = e.target.closest('[data-pv]'); if (!b) return; LIB.view = { today: 'today', notes: 'home', planner: 'planner' }[b.dataset.pv]; LIB.folderId = null; LIB.q = ''; const s = $('#search'); if (s) s.value = ''; showLibrary(); };
-  const fab = document.createElement('button'); fab.className = 'fab'; fab.id = 'fab'; fab.title = 'Add a task'; fab.innerHTML = icon('plus'); fab.onclick = addTaskSheet;
+  const fab = document.createElement('button'); fab.className = 'fab'; fab.id = 'fab'; fab.title = 'Add a task or a note'; fab.innerHTML = icon('plus'); fab.onclick = addTaskSheet;
   $('#library').appendChild(fab);
   // edit / done button in the notebook bar
   const rb = document.createElement('button'); rb.id = 'readBtn'; rb.className = 'read-btn'; rb.onclick = () => setReading(!reading);
