@@ -15,7 +15,7 @@ const fmtDate = t => new Date(t).toLocaleDateString(undefined, { month: 'short',
 const safeName = s => (s || 'notes').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'notes';
 const nextFrame = () => new Promise(r => setTimeout(r));
 
-const APP_VERSION = '42';
+const APP_VERSION = '43';
 const PAGE_W = 1000, A4_H = 1414, ZMIN = 0.25, ZMAX = 4, MAX_PX = 12e6;
 // Keep the installed app up to date: check for a new version whenever the app comes back to the
 // front, and switch to it automatically (or offer a one-tap update while a notebook is open).
@@ -208,14 +208,26 @@ function loadImg(key) {
     if (!b) return null;
     let img;
     try { img = await createImageBitmap(b); }
-    catch { img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = URL.createObjectURL(b); }); }
-    imgCache.set(key, img);
-    while (imgCache.size > 16) { const [k, v] = imgCache.entries().next().value; v.close?.(); imgCache.delete(k); }
+    catch { img = await new Promise((res, rej) => { const i = new Image(), u = URL.createObjectURL(b); i.onload = () => { URL.revokeObjectURL(u); res(i); }; i.onerror = e => { URL.revokeObjectURL(u); rej(e); }; i.src = u; }); }
+    imgCache.set(key, img); trimImgCache();
     return img;
   }).finally(() => imgLoading.delete(key)));
   return imgLoading.get(key);
 }
 const preloadPage = p => Promise.all(pageBlobKeys(p).map(loadImg));
+// about 96 MB of decoded pictures at most (a full PDF page is ~15 MB); pictures on the pages you can see always stay
+const IMG_BUDGET = 24e6;
+function trimImgCache() {
+  const px = v => (v.width || v.naturalWidth || 0) * (v.height || v.naturalHeight || 0);
+  let total = 0; for (const v of imgCache.values()) total += px(v);
+  if (total <= IMG_BUDGET && imgCache.size <= 24) return;
+  const keep = new Set(); for (const id of E.visible) { const p = E.byId.get(id); if (p) pageBlobKeys(p).forEach(k => keep.add(k)); }
+  for (const [k, v] of [...imgCache]) {
+    if ((total <= IMG_BUDGET && imgCache.size <= 24) || imgCache.size <= 2) break;
+    if (keep.has(k)) continue;
+    total -= px(v); v.close?.(); imgCache.delete(k);
+  }
+}
 function clearImgCache() { for (const v of imgCache.values()) v.close?.(); imgCache.clear(); }
 
 // ---------- Rendering ----------
@@ -436,6 +448,7 @@ function readyToShare(blob, name, hint = 'Use “Save to Files” to keep it in 
   const isImg = blob.type.startsWith('image/'), url = isImg ? URL.createObjectURL(blob) : null;
   const m = openModal(`<h2>Ready</h2>${isImg ? `<div class="ready-img"><img src="${url}" alt=""></div>` : ''}<p class="msg">${esc(name)} · ${fmtSize(blob.size)}</p><p class="hint">${esc(hint)}</p>
     <div class="modal-actions"><button class="btn" data-close>Close</button><button class="btn primary" data-go>Share / Save…</button></div>`, 'small');
+  if (url) m.onClose = () => URL.revokeObjectURL(url);
   $('[data-go]', m.el).onclick = async () => {
     const file = new File([blob], name, { type: blob.type });
     if (navigator.canShare?.({ files: [file] })) {
@@ -808,6 +821,9 @@ async function leaveNotebook() {
   try { await makeThumb(E.nb, E.pages); } catch (e) { console.warn(e); }
   await saveNb();
   io?.disconnect(); sideIO?.disconnect(); pagesEl.innerHTML = ''; E.els.clear(); E.visible.clear(); clearImgCache();
+  // free memory the library doesn't need: big drawing layers, this notebook's pages and undo steps
+  live.remove(); tail.remove(); live.width = live.height = tail.width = tail.height = 0; tailBox = null; paintScratch.width = paintScratch.height = 0;
+  paintQ.clear(); paintHow.clear(); E.undo = []; E.redo = []; E.pages = []; E.byId = new Map();
   E.nb = null; showLibrary();
 }
 let lastNbSaved = '';

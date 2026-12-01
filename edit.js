@@ -131,12 +131,14 @@ async function photoViewer(key, onDelete) {
   const u = URL.createObjectURL(b);
   const m = openModal(`<div class="pv-wrap"><img src="${u}" alt=""></div><div class="modal-actions"><button class="btn danger-outline" data-del>Remove photo</button><button class="btn primary" data-close>Done</button></div>`, 'wide pv');
   $('[data-del]', m.el).onclick = () => { m.close(); onDelete?.(); };
-  m.onClose = () => URL.revokeObjectURL(u);
-  globalThis.zoomable?.($('.pv-wrap', m.el), $('.pv-wrap img', m.el));
+  const z = globalThis.zoomable?.($('.pv-wrap', m.el), $('.pv-wrap img', m.el));
+  m.onClose = () => { URL.revokeObjectURL(u); z?.destroy(); };
 }
 async function drawThumbs(box, keys) {
+  (box._urls || []).forEach(u => URL.revokeObjectURL(u)); const urls = box._urls = [];
   box.innerHTML = keys.map(k => `<button class="tp-th" data-tk="${esc(k)}"></button>`).join('') + `<button class="tp-add" data-tadd>${icon('image')}<span>${keys.length ? 'Add' : 'Add photo'}</span></button>`;
-  for (const el of $$('[data-tk]', box)) { const b = await db.get('blobs', el.dataset.tk); if (b instanceof Blob) { const u = URL.createObjectURL(b); el.style.backgroundImage = `url("${u}")`; setTimeout(() => URL.revokeObjectURL(u), 60000); } }
+  for (const el of $$('[data-tk]', box)) { const b = await db.get('blobs', el.dataset.tk); if (b instanceof Blob && box._urls === urls) { const u = URL.createObjectURL(b); urls.push(u); el.style.backgroundImage = `url("${u}")`; } }
+  if (!box._sweep) { box._sweep = true; const sweep = () => { if (box.isConnected) return setTimeout(sweep, 20000); (box._urls || []).forEach(u => URL.revokeObjectURL(u)); box._urls = []; box._sweep = false; }; setTimeout(sweep, 20000); }
 }
 
 // ---------- saved items are one object ----------

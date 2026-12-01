@@ -165,8 +165,8 @@ function zoomable(stage, img, { onSwipe } = {}) {
   stage.addEventListener('pointerup', end); stage.addEventListener('pointercancel', end);
   stage.addEventListener('wheel', e => { e.preventDefault(); if (e.ctrlKey || e.metaKey) zoomAt(s * Math.exp(-e.deltaY * 0.01), e.clientX, e.clientY); else if (s > 1) { x -= e.deltaX; y -= e.deltaY; clamp(); apply(); } }, { passive: false });
   img.addEventListener('load', fit); if (img.complete) fit();
-  new ResizeObserver(fit).observe(stage);
-  return { reset() { s = 1; x = 0; y = 0; apply(); }, get scale() { return s; } };
+  const ro = new ResizeObserver(fit); ro.observe(stage);
+  return { reset() { s = 1; x = 0; y = 0; apply(); }, get scale() { return s; }, destroy() { ro.disconnect(); img.removeEventListener('load', fit); } };
 }
 
 // tapping a note with a photo shows the photo full screen; Edit opens the note
@@ -195,7 +195,7 @@ async function noteViewer(id, onDone) {
   };
   const z = zoomable(stage, img, { onSwipe: d => show(i + d) });
   stage.addEventListener('zoomchange', () => v.classList.toggle('zoomed', z.scale > 1.01));
-  const close = () => { if (!v.isConnected) return; v.remove(); if (url) URL.revokeObjectURL(url); document.removeEventListener('keydown', key, true); };
+  const close = () => { if (!v.isConnected) return; v.remove(); z.destroy(); if (url) URL.revokeObjectURL(url); url = ''; document.removeEventListener('keydown', key, true); };
   const key = e => {
     e.stopPropagation();
     if (e.key === 'Escape') { e.preventDefault(); close(); }
