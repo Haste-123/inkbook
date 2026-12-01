@@ -75,7 +75,7 @@ function addTaskSheet() {
     <div data-cmp></div>
     <div class="as-note" hidden>
       <textarea rows="4" placeholder="Write a note… the first line is the title. e.g. Final exam: chapters 3–7"></textarea>
-      <div class="as-nrow"><button class="cmp-pill" data-nphoto>${icon('image')}<span>Photo</span></button><small>Saved to your Board</small><button class="btn primary small" data-nadd>Add</button></div>
+      <div class="as-nrow"><button class="cmp-pill" data-nsubj title="Subject"><i class="sdot"></i><span></span>${icon('chev')}</button><button class="cmp-pill" data-nphoto>${icon('image')}<span>Photo</span></button><button class="btn primary small" data-nadd>Add</button></div>
     </div>
     <div class="modal-actions"><button class="btn" data-close>Done</button></div>`, 'small add-sheet');
   $('[data-cmp]', m.el).classList.add('cmp-always');
@@ -83,7 +83,12 @@ function addTaskSheet() {
   const cmp = makeComposer($('[data-cmp]', m.el), { placeholder: 'e.g. Lab report due fri 5pm', subj: subjNow, onAdd: () => { if (!$('#library').hidden) showLibrary(); } });
   m.el.closest('.modal-back').classList.add('sheet-back');
   const ta = $('.as-note textarea', m.el), ph = $('[data-nphoto]', m.el); let imgs = [], picking = false;
+  // subject: starts as the Planner subject you're looking at (or none); naming a subject in the text picks it, until you choose one yourself
+  const viewSubj = () => LIB.view === 'planner' && planFilter && planFilter !== 'general' ? planFilter : '';
+  let nSubj = viewSubj(), nPicked = false;
+  const drawSubj = () => { const s = subjInfo(nSubj || 'general'), b = $('[data-nsubj]', m.el); $('span', b).textContent = nSubj ? s.name : 'No subject'; $('.sdot', b).style.background = nSubj ? s.color : 'var(--border)'; b.classList.toggle('set', !!nSubj); };
   ta.addEventListener('keydown', e => e.stopPropagation());
+  ta.addEventListener('input', () => { if (nPicked) return; const f = folderInText(ta.value); const k = f?.id || viewSubj(); if (k !== nSubj) { nSubj = k; drawSubj(); } });
   const drawPhotos = () => { ph.classList.toggle('set', imgs.length > 0); $('span', ph).innerHTML = imgs.length ? `${imgs.length} photo${imgs.length > 1 ? 's' : ''}<i class="cph-x" data-nphrm title="Remove photos">✕</i>` : 'Photo'; };
   const setMode = (k, focus = true) => {
     addMode = k; try { localStorage.setItem('inkbook.addMode', k); } catch { }
@@ -95,20 +100,20 @@ function addTaskSheet() {
   const saveNote = async () => {
     const text = ta.value.trim(); if (!text && !imgs.length) return false;
     await loadPlan(); if (!FOLDERS.length) FOLDERS = await db.all('folders');
-    const s = subjNow(), fid = folderInText(text)?.id || (s && !s.startsWith('tag:') && s !== 'general' && folderById(s) ? s : null);
-    notesOf().push({ id: uid(), text, ...(imgs.length ? { imgs } : {}), folderId: fid, created: Date.now(), updated: Date.now() });
-    await savePlan(); ta.value = ''; imgs = []; drawPhotos(); toast('📌 Added to your board', 1300); return true;
+    notesOf().push(setNoteSubj({ id: uid(), text, ...(imgs.length ? { imgs } : {}), created: Date.now(), updated: Date.now() }, nSubj));
+    await savePlan(); ta.value = ''; imgs = []; drawPhotos(); if (!nPicked) { nSubj = viewSubj(); drawSubj(); } toast('📌 Added to your board', 1300); return true;
   };
   m.el.addEventListener('click', guard(async e => {
     const c = s => e.target.closest(s);
     if (c('[data-mode]')) return setMode(c('[data-mode]').dataset.mode);
+    if (c('[data-nsubj]')) { const k = await subjectPicker(nSubj); if (k !== null) { nSubj = k === 'general' ? '' : k; nPicked = true; drawSubj(); } return; }
     if (c('[data-nphrm]')) { imgs.forEach(k => db.del('blobs', k)); imgs = []; return drawPhotos(); }
     if (c('[data-nphoto]')) { picking = true; try { const files = await pickFiles('image/*', true); if (files?.length) { imgs.push(...await addTaskPhotos(files)); drawPhotos(); } } finally { picking = false; } return; }
     if (c('[data-nadd]')) { if (await saveNote()) { if (!$('#library').hidden) showLibrary(); ta.focus(); } else ta.focus(); }
   }));
   const _close = m.onClose;
   m.onClose = guard(async () => { _close?.(); if (await saveNote() && !$('#library').hidden) showLibrary(); });
-  drawPhotos(); setMode(addMode === 'note' ? 'note' : 'task');
+  drawPhotos(); drawSubj(); setMode(addMode === 'note' ? 'note' : 'task');
 }
 
 // ---------- reading mode for notebooks on the phone ----------

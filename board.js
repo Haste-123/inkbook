@@ -14,11 +14,20 @@ let boardFilter = '';
 const notesOf = () => (PLAN.notes ||= []);
 const noteTitle = n => (n.text || '').split('\n')[0].trim();
 const noteBody = n => (n.text || '').split('\n').slice(1).join('\n').trim();
-const noteColor = n => n.color || (n.folderId && folderById(n.folderId)?.color) || '';
+// a note's subject: a subject (folder) or a Planner list, the same choices tasks have. '' = none
+const noteSubj = n => n.folderId && folderById(n.folderId) ? n.folderId : n.tag ? 'tag:' + n.tag : '';
+const noteSubjInfo = n => { const k = noteSubj(n); return k ? subjInfo(k) : null; };
+function setNoteSubj(n, k) {
+  delete n.tag; n.folderId = null;
+  if (!k || k === 'general') return n;
+  if (k.startsWith('tag:')) n.tag = k.slice(4); else n.folderId = k;
+  return n;
+}
+const noteColor = n => n.color || noteSubjInfo(n)?.color || '';
 const sortNotes = l => l.sort((a, b) => (b.pinned ? 1 : 0) - (a.pinned ? 1 : 0) || (b.updated || 0) - (a.updated || 0));
 
 function noteCard(n, compact = false) {
-  const t = noteTitle(n), body = noteBody(n), c = noteColor(n), subj = n.folderId && folderById(n.folderId);
+  const t = noteTitle(n), body = noteBody(n), c = noteColor(n), subj = noteSubjInfo(n);
   return `<button class="bn-card${n.pinned ? ' pinned' : ''}${compact ? ' compact' : ''}" data-note="${n.id}" style="${c ? `--c:${esc(c)}` : ''}">
     ${n.imgs?.length ? `<span class="bn-img" data-bimg="${esc(n.imgs[0])}">${n.imgs.length > 1 ? `<i>+${n.imgs.length - 1}</i>` : ''}</span>` : ''}
     ${t ? `<b>${esc(t)}</b>` : ''}${body && !compact ? `<span class="bn-body">${esc(body)}</span>` : ''}
@@ -34,13 +43,13 @@ async function fillNoteImages(box) {
 async function renderBoard(box) {
   await loadPlan(); if (!FOLDERS.length) FOLDERS = await db.all('folders');
   const all = sortNotes([...notesOf()]);
-  const subjIds = [...new Set(all.map(n => n.folderId).filter(id => id && folderById(id)))];
+  const subjIds = [...new Set(all.map(noteSubj).filter(Boolean))];
   if (boardFilter && !subjIds.includes(boardFilter)) boardFilter = '';
-  const shown = all.filter(n => !boardFilter || n.folderId === boardFilter);
+  const shown = all.filter(n => !boardFilter || noteSubj(n) === boardFilter);
   box.innerHTML = `<div class="board">
     <div class="bn-add"><span class="cmp-ic">${icon('plus')}</span><input type="text" data-bnew placeholder="Write a note…" enterkeyhint="done" autocomplete="off">
       <button class="icon-btn" data-bphoto title="New note from a photo">${icon('image')}</button></div>
-    ${subjIds.length > 1 ? `<div class="rem-chips bn-filter"><button class="chip${!boardFilter ? ' on' : ''}" data-bf="">All</button>${subjIds.map(id => { const f = folderById(id); return `<button class="chip${boardFilter === id ? ' on' : ''}" data-bf="${id}" style="--c:${esc(f.color || S.accent)}"><i class="sdot"></i>${esc(f.name)}</button>`; }).join('')}</div>` : ''}
+    ${subjIds.length > 1 ? `<div class="rem-chips bn-filter"><button class="chip${!boardFilter ? ' on' : ''}" data-bf="">All</button>${subjIds.map(id => { const f = subjInfo(id); return `<button class="chip${boardFilter === id ? ' on' : ''}" data-bf="${esc(id)}" style="--c:${esc(f.color || S.accent)}"><i class="sdot"></i>${esc(f.name)}</button>`; }).join('')}</div>` : ''}
     ${shown.length ? `<div class="board-grid">${shown.map(n => noteCard(n)).join('')}</div>`
       : `<div class="rem-empty">${icon('board')}<b>${boardFilter ? 'No notes for this subject' : 'Nothing on your board yet'}</b><span>Things to remember with no date: what's on the final, a photo of the timetable, ideas, things to do later.</span></div>`}
   </div>`;
@@ -49,7 +58,7 @@ async function renderBoard(box) {
   inp.addEventListener('keydown', guard(async e => {
     e.stopPropagation(); if (e.key !== 'Enter') return; e.preventDefault();
     const text = inp.value.trim(); if (!text) return;
-    await loadPlan(); notesOf().push({ id: uid(), text, folderId: boardFilter || folderInText(text)?.id || null, created: Date.now(), updated: Date.now() });
+    await loadPlan(); notesOf().push(setNoteSubj({ id: uid(), text, created: Date.now(), updated: Date.now() }, boardFilter || folderInText(text)?.id || ''));
     await savePlan(); await renderBoard(box); $('[data-bnew]', box)?.focus(); toast('📌 Added to your board', 1100);
   }));
   box.querySelector('.board').addEventListener('click', guard(async e => {
@@ -58,7 +67,7 @@ async function renderBoard(box) {
     if (c('[data-bphoto]')) {
       const files = await pickFiles('image/*', true); if (!files?.length) return;     // the picker opens straight from the tap
       const imgs = await addTaskPhotos(files); await loadPlan();
-      const n = { id: uid(), text: '', imgs, folderId: boardFilter || null, created: Date.now(), updated: Date.now() }; notesOf().push(n); await savePlan();
+      const n = setNoteSubj({ id: uid(), text: '', imgs, created: Date.now(), updated: Date.now() }, boardFilter); notesOf().push(n); await savePlan();
       await renderBoard(box); return noteEditor(n.id, () => renderBoard(box));
     }
     const card = c('[data-note]'); if (card) return openNote(card.dataset.note, () => renderBoard(box));
@@ -81,7 +90,7 @@ function noteEditor(id, onDone) {
     ta.addEventListener('keydown', e => e.stopPropagation());
     const draw = () => {
       $('[data-pin]', m.el).classList.toggle('on', !!n.pinned);
-      const s = subjInfo(n.folderId && folderById(n.folderId) ? n.folderId : 'general'); $('[data-subjv]', m.el).textContent = s.name; $('[data-subj] .sdot', m.el).style.background = s.color;
+      const s = subjInfo(noteSubj(n) || 'general'); $('[data-subjv]', m.el).textContent = noteSubj(n) ? s.name : 'No subject'; $('[data-subj] .sdot', m.el).style.background = s.color;
       $$('[data-col]', m.el).forEach(b => b.classList.toggle('on', b.dataset.col === (n.color || '')));
       drawThumbs($('[data-photos]', m.el), n.imgs || []);
     };
@@ -89,14 +98,14 @@ function noteEditor(id, onDone) {
       const c = s => e.target.closest(s);
       if (c('[data-pin]')) { n.pinned = !n.pinned; draw(); }
       if (c('[data-col]')) { n.color = c('[data-col]').dataset.col || undefined; draw(); }
-      if (c('[data-subj]')) { const k = await subjectPicker(n.folderId || ''); if (k !== null) { n.folderId = k && !k.startsWith('tag:') ? k : null; draw(); } }
+      if (c('[data-subj]')) { const k = await subjectPicker(noteSubj(n)); if (k !== null) { setNoteSubj(n, k); draw(); } }
       if (c('[data-tadd]')) { const files = await pickFiles('image/*', true); if (files?.length) { n.imgs = [...(n.imgs || []), ...await addTaskPhotos(files)]; draw(); } }
       const th = c('[data-tk]'); if (th) photoViewer(th.dataset.tk, () => { n.imgs = n.imgs.filter(k => k !== th.dataset.tk); db.del('blobs', th.dataset.tk); draw(); });
       if (c('[data-more]')) {
         const v = await menu('Note', [{ label: 'Make it a task', value: 'task', icon: 'check', hint: 'Adds it to your Planner with no date (the note stays)' }, { label: 'Delete note', value: 'del', icon: 'trash', danger: true }]);
         if (v === 'task') { n.text = ta.value; await loadPlan(); const imgs = [];   // the task gets its own copies, so deleting one never breaks the other
           for (const k of n.imgs || []) { const bl = await db.get('blobs', k); if (bl instanceof Blob) { const k2 = 'tim_' + uid(); await db.put('blobs', bl, k2); imgs.push(k2); } }
-          PLAN.tasks.push({ id: uid(), text: noteTitle(n) || 'Note', note: noteBody(n), folderId: n.folderId || null, due: '', done: false, ...(imgs.length ? { imgs } : {}) }); await savePlan(); toast('Added to your Planner', 1500); }
+          PLAN.tasks.push({ id: uid(), text: noteTitle(n) || 'Note', note: noteBody(n), folderId: n.folderId || null, ...(n.tag ? { tag: n.tag } : {}), due: '', done: false, ...(imgs.length ? { imgs } : {}) }); await savePlan(); toast('Added to your Planner', 1500); }
         if (v === 'del' && await confirmBox('Delete this note?')) { n.deleted = true; m.close(); }
       }
     }));
@@ -167,7 +176,7 @@ async function noteViewer(id, onDone) {
   if (!n.imgs?.length) return noteEditor(id, onDone);
   const imgs = [...n.imgs]; let i = 0, url = '';
   const v = document.createElement('div'); v.className = 'nviewer';
-  const subj = n.folderId && folderById(n.folderId);
+  const subj = noteSubjInfo(n);
   v.innerHTML = `<div class="nv-top"><button class="nv-btn" data-x title="Close">${icon('x')}</button><span class="nv-count"></span><button class="nv-btn nv-edit" data-edit>${icon('edit')}<span>Edit</span></button></div>
     <div class="nv-stage"><img alt="" draggable="false"><span class="nv-miss" hidden>Photo still syncing…</span></div>
     <button class="nv-nav prev" data-prev title="Previous">‹</button><button class="nv-nav next" data-next title="Next">›</button>

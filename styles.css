@@ -1461,3 +1461,8 @@ body.phone .st-slot.lib .st-chip { padding: 5px 9px; font-size: 12px; }
 .as-note textarea { width: 100%; min-height: 104px; font-size: 16px; resize: none; }
 .as-nrow { display: flex; align-items: center; gap: 8px; }
 .as-nrow small { flex: 1; min-width: 0; color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* v42 + sheet note row: subject, photo, add */
+.as-nrow .cmp-pill[data-nsubj] { min-width: 0; flex: 0 1 auto; }
+.as-nrow .cmp-pill[data-nsubj] span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 130px; }
+.as-nrow [data-nadd] { margin-left: auto; }
