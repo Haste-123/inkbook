@@ -20,21 +20,42 @@ Object.assign(ICONS, {
 const MENU_ICONS = {
   open: 'go', go: 'go', star: 'star', cover: 'palette', edit: 'edit', ren: 'edit', move: 'folder', dup: 'copy', pdf: 'export', docx: 'file',
   del: 'trash', nb: 'plus', folder: 'folder', sub: 'folder', import: 'download', convert: 'convert', addp: 'addpage', up: 'up', down: 'down',
-  rm: 'x', start: 'pin', bm: 'bookmark', sec: 'layers', type: 'tpl', topic: 'plus', recent: 'clock', name: 'text', created: 'clock', __root: 'home',
+  several: 'check', syl: 'syllabus', rm: 'x', start: 'pin', bm: 'bookmark', sec: 'layers', type: 'tpl', topic: 'plus', recent: 'clock', name: 'text', created: 'clock', __root: 'home',
 };
-function menu(title, items) {
+// One panel next to what you tapped (from the bottom on iPhone). `tile` items become big buttons in a row, `half` items sit two by two.
+let menuFrom = null;
+document.addEventListener('pointerdown', e => {
+  if (e.target.closest?.('.modal-back')) return;                                          // a menu opened from a menu stays where the first one was
+  const b = e.target.closest?.('button, [data-note], [data-task], [data-syl], .nb, .folder'), r = b?.getBoundingClientRect();
+  menuFrom = { t: Date.now(), r: r && r.width < 260 && r.height < 200 ? r : { left: e.clientX, right: e.clientX, top: e.clientY, bottom: e.clientY } };
+}, true);
+function scrollCue(el) {                                                                  // a soft arrow while there is more below
+  const f = () => el.classList.toggle('more-below', el.scrollHeight - el.clientHeight - el.scrollTop > 6 + (parseFloat(getComputedStyle(el).paddingBottom) || 0));
+  el.addEventListener('scroll', f, { passive: true }); f(); return f;
+}
+function menu(title, items, { top = '', cls = '' } = {}) {
   return new Promise(res => {
     const groups = [[]];
     items.forEach((it, i) => { if (it.head) groups.push([{ head: it.head }]); else groups.at(-1).push({ ...it, i }); });
+    const ic = it => icon(it.icon || MENU_ICONS[it.value] || 'go');
     const row = it => it.head ? `<div class="sheet-head">${esc(it.head)}</div>`
-      : `<button class="sheet-row${it.danger ? ' danger' : ''}" data-i="${it.i}"><span class="sr-ic">${icon(it.icon || MENU_ICONS[it.value] || 'go')}</span>
+      : it.tile ? `<button class="sheet-tile${it.on ? ' on' : ''}" data-i="${it.i}"><span class="sr-ic">${ic(it)}</span><span>${esc(it.label)}</span></button>`
+      : `<button class="sheet-row${it.danger ? ' danger' : ''}${it.half ? ' half' : ''}${it.card ? ' card' : ''}" data-i="${it.i}"><span class="sr-ic">${ic(it)}</span>
          <span class="sr-txt">${esc(it.label)}${it.hint ? `<small>${esc(it.hint)}</small>` : ''}</span></button>`;
-    const m = openModal(`${title ? `<div class="sheet-title">${esc(title)}</div>` : ''}
-      ${groups.filter(g => g.length).map(g => `<div class="sheet-group">${g.map(row).join('')}</div>`).join('')}
-      <button class="sheet-cancel" data-close>Cancel</button>`, 'sheet');
-    let v = null;
-    m.el.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) { v = items[+b.dataset.i].value; m.close(); } });
-    m.onClose = () => res(v);
+    const group = g => { const t = g.filter(x => x.tile), r = g.filter(x => !x.tile); return (t.length ? `<div class="sheet-tiles">${t.map(row).join('')}</div>` : '') + (r.length ? `<div class="sheet-group">${r.map(row).join('')}</div>` : ''); };
+    const m = openModal(`<div class="sheet-top">${top || `<b class="sheet-title">${esc(title || '')}</b>`}<button class="sheet-x" data-close title="Close">${icon('x')}</button></div>
+      ${groups.filter(g => g.length).map(group).join('')}`, 'sheet ' + cls);
+    const el = m.el, from = menuFrom && Date.now() - menuFrom.t < 60e3 ? menuFrom.r : null; let v = null;
+    const place = () => {
+      const phone = innerWidth <= 640, back = el.parentElement; back.classList.toggle('sheet-at', !phone && !!from); el.style.left = el.style.top = '';
+      if (phone || !from) return;
+      const w = el.offsetWidth, h = el.offsetHeight, M = 12, top0 = M + (parseFloat(getComputedStyle(back).paddingTop) || 0), low = innerHeight - h - M;
+      const x = from.left + w > innerWidth - M ? from.right - w : from.left, y = from.bottom + 6 <= low ? from.bottom + 6 : from.top - h - 6 >= top0 ? from.top - h - 6 : low;
+      el.style.left = clamp(x, M, Math.max(M, innerWidth - w - M)) + 'px'; el.style.top = Math.max(top0, Math.min(y, low)) + 'px';
+    };
+    place(); const cue = scrollCue(el), again = () => { place(); cue(); }; addEventListener('resize', again);
+    el.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) { v = items[+b.dataset.i].value; m.close(); } });
+    m.onClose = () => { removeEventListener('resize', again); res(v); };
   });
 }
 function confirmBox(msg, ok = 'Delete') {

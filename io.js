@@ -394,7 +394,7 @@ const HELP = [
   ['Presets & gestures', `
     <ul><li><b>Pen presets</b>: the bar on the left edge. Tap one to switch pen, color and size at once. Set up a pen, then tap <b>+</b> to save it. Hold a preset to move, replace or remove it. ‹ hides the bar.</li>
     <li><b>Tool wheel</b>: press and hold one finger on the page (Pencil-only mode). Pick a tool, undo/redo, a preset, or <b>Last</b> to go back to the previous tool.</li>
-    <li><b>Double-tap</b> with a finger: swap between your current and previous tool (e.g. pen ⇄ eraser).</li>
+    <li><b>Double-tap</b> with a finger: swap between your current and previous tool (e.g. pen ⇄ eraser). Choose something else in Settings: eraser, highlighter, undo or the tool wheel.</li>
     <li>Two-finger tap = undo, three-finger tap = redo. Turn any of these off in Settings.</li></ul>`],
   ['Tables & graphs', `
     <ul><li>⋯ → <b>Table</b>. Type in the cells, or handwrite in them with the Pencil. Tab = next cell, Return = cell below.</li>

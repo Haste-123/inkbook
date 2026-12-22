@@ -27,7 +27,10 @@ Object.assign(ICONS, {
 // Covers
 // =====================================================================
 const GRADS = [['#667eea', '#764ba2'], ['#f093fb', '#f5576c'], ['#4facfe', '#00f2fe'], ['#43e97b', '#38f9d7'], ['#fa709a', '#fee140'], ['#30cfd0', '#330867'],
-  ['#a18cd1', '#fbc2eb'], ['#ff9a44', '#fc6076'], ['#0f2027', '#2c5364'], ['#d4fc79', '#96e6a1'], ['#232526', '#414345'], ['#ffecd2', '#fcb69f']];
+  ['#a18cd1', '#fbc2eb'], ['#ff9a44', '#fc6076'], ['#0f2027', '#2c5364'], ['#d4fc79', '#96e6a1'], ['#232526', '#414345'], ['#ffecd2', '#fcb69f'],
+  ['#ff5f6d', '#ffc371'], ['#1a2a6c', '#fdbb2d'], ['#00c6ff', '#0072ff'], ['#11998e', '#38ef7d'], ['#fc466b', '#3f5efb'], ['#8e2de2', '#4a00e0'],
+  ['#ee9ca7', '#ffdde1'], ['#134e5e', '#71b280'], ['#c94b4b', '#4b134f'], ['#f7971e', '#ffd200'], ['#0b486b', '#f56217'], ['#5f2c82', '#49a09d']];
+const svgPat = (w, h, d, a = .22) => `url('data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" fill="none" stroke="#fff" stroke-opacity="${a}" stroke-width="2" stroke-linejoin="round" stroke-linecap="round">${d}</svg>`)}')`;
 const PATTERNS = {
   stripes: 'repeating-linear-gradient(45deg, rgba(255,255,255,.17) 0 10px, transparent 10px 20px)',
   dots: 'radial-gradient(rgba(255,255,255,.38) 2px, transparent 2.6px) 0 0/16px 16px',
@@ -35,8 +38,25 @@ const PATTERNS = {
   linen: 'repeating-linear-gradient(0deg, rgba(0,0,0,.08) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgba(0,0,0,.06) 0 1px, transparent 1px 4px)',
   checks: 'conic-gradient(rgba(255,255,255,.15) 25%, transparent 0 50%, rgba(255,255,255,.15) 0 75%, transparent 0) 0 0/24px 24px',
   waves: 'radial-gradient(circle at 50% 120%, transparent 14px, rgba(255,255,255,.2) 15px 17px, transparent 18px) 0 0/26px 18px',
+  zigzag: svgPat(28, 16, '<path d="M-2 14L7 4l7 8 7-8 9 10"/>'),
+  scales: svgPat(32, 32, '<path d="M0 0a16 16 0 0032 0M-16 16a16 16 0 0032 0M16 16a16 16 0 0032 0"/>'),
+  honey: svgPat(28, 48, '<path d="M14 0v8M14 8L0 16v16l14 8 14-8V16zM14 40v8"/>'),
+  bricks: svgPat(40, 28, '<path d="M0 1h40M0 15h40M10 1v14M30 15v13"/>'),
+  plaid: 'repeating-linear-gradient(0deg, rgba(255,255,255,.16) 0 12px, transparent 12px 30px, rgba(0,0,0,.12) 30px 34px, transparent 34px 48px), repeating-linear-gradient(90deg, rgba(255,255,255,.16) 0 12px, transparent 12px 30px, rgba(0,0,0,.12) 30px 34px, transparent 34px 48px)',
+  diamonds: 'linear-gradient(45deg, rgba(255,255,255,.18) 25%, transparent 25% 75%, rgba(255,255,255,.18) 75%) 0 0/26px 40px, linear-gradient(-45deg, rgba(255,255,255,.18) 25%, transparent 25% 75%, rgba(255,255,255,.18) 75%) 0 0/26px 40px',
+  stars: svgPat(44, 44, '<g fill="#fff" fill-opacity=".34" stroke="none"><path d="M11 4l2 5 5 2-5 2-2 5-2-5-5-2 5-2z"/><path d="M33 26l1.500 4 4 1.500-4 1.500-1.500 4-1.500-4-4-1.500 4-1.500z"/><circle cx="34" cy="9" r="1.600"/><circle cx="12" cy="34" r="1.600"/></g>'),
+  confetti: svgPat(48, 48, '<path stroke-width="3.500" stroke-opacity=".4" d="M7 8l5 5M34 5v7M24 26h7M8 33l5-5M39 31l4 5M20 42h.1M22 12h.1M42 18h.1"/>'),
+  crosses: svgPat(24, 24, '<path d="M12 8v8M8 12h8"/>', .36),
+  rings: 'repeating-radial-gradient(circle at 100% 0, rgba(255,255,255,.16) 0 10px, transparent 10px 24px)',
+  rays: 'repeating-conic-gradient(from 0deg at 50% 100%, rgba(255,255,255,.15) 0 7.5deg, transparent 0 15deg)',
+  music: svgPat(52, 44, '<path stroke-opacity=".16" d="M0 8h52M0 15h52M0 22h52M0 29h52M0 36h52"/><path stroke-opacity=".6" d="M18 31V12l11-3v18"/><g fill="#fff" fill-opacity=".6" stroke="none"><ellipse cx="14.500" cy="31" rx="4" ry="3"/><ellipse cx="25.500" cy="27" rx="4" ry="3"/></g>'),
 };
-const PATTERN_NAMES = [['stripes', 'Stripes'], ['dots', 'Dots'], ['grid', 'Grid'], ['linen', 'Linen'], ['checks', 'Checks'], ['waves', 'Waves']];
+const PATTERN_NAMES = [['stripes', 'Stripes'], ['dots', 'Dots'], ['grid', 'Grid'], ['linen', 'Linen'], ['checks', 'Checks'], ['waves', 'Waves'], ['zigzag', 'Zigzag'], ['scales', 'Scales'], ['honey', 'Honeycomb'], ['bricks', 'Bricks'],
+  ['plaid', 'Plaid'], ['diamonds', 'Diamonds'], ['stars', 'Stars'], ['confetti', 'Confetti'], ['crosses', 'Crosses'], ['rings', 'Rings'], ['rays', 'Rays'], ['music', 'Music']];
+// Finished pictures in /art (c-<name>.webp). The night scenes are covers too.
+const ART_DESIGNS = [['leather', 'Brown leather'], ['navy', 'Navy leather'], ['emerald', 'Green leather'], ['wine', 'Wine leather'], ['compo', 'Composition'], ['kraft', 'Kraft'], ['marble', 'White marble'], ['noir', 'Black marble'],
+  ['blueprint', 'Blueprint'], ['chalk', 'Chalkboard'], ['atom', 'Atom'], ['circuit', 'Circuit'], ['botanic', 'Botanical'], ['topo', 'Map lines'], ['tarot', 'Golden moon'], ['paper', 'Paper hills'], ['water', 'Watercolour'], ['holo', 'Holographic'], ['memphis', 'Shapes']];
+const artUrl = n => `art/${n}.webp?v=1`;
 const EMOJIS = ['📘', '📗', '📕', '📙', '📓', '🧮', '📐', '🧪', '🧬', '⚛️', '💻', '🧠', '🩺', '⚖️', '🌍', '📜', '🎨', '🎵', '💼', '📊', '✏️', '⭐', '🔥', '💡'];
 
 const coverOf = n => n.cover || (n.coverKey ? { type: 'page', label: false } : { type: 'color' });
@@ -44,6 +64,7 @@ function coverBg(n) {
   const c = coverOf(n), base = c.color || n.color || '#5b6cff';
   if (c.type === 'gradient') { const g = GRADS[c.grad || 0] || GRADS[0]; return `linear-gradient(135deg, ${g[0]}, ${g[1]})`; }
   if (c.type === 'pattern') return `${PATTERNS[c.pattern || 'stripes']}, ${base}`;
+  if (c.type === 'art' && /^[a-z]+$/.test(c.art || '')) return `url('${artUrl('c-' + c.art)}') center/cover, #20222c`;
   return base;
 }
 function coverImgKey(n) { const c = coverOf(n); return c.type === 'photo' ? c.imgKey : c.type === 'page' ? (n.thumbKey || n.coverKey) : null; }
@@ -114,7 +135,7 @@ async function coverEditor(nb) {
       <div class="cover-editor">
         <div class="ce-preview"><div class="cover" id="cePrev"></div><b class="ce-title">${esc(nb.title)}</b></div>
         <div class="ce-controls">
-          <div class="seg" id="ceType">${segHtml([['color', 'Color'], ['gradient', 'Gradient'], ['pattern', 'Pattern'], ['photo', 'Photo'], ['page', 'First page']], v.type)}</div>
+          <div class="seg" id="ceType">${segHtml([['art', 'Designs'], ['color', 'Color'], ['gradient', 'Gradient'], ['pattern', 'Pattern'], ['photo', 'Photo'], ['page', 'First page']], v.type)}</div>
           <div id="ceBody"></div>
           <div class="field"><label class="lbl">Sticker</label><div class="seg emoji-seg" id="ceEmoji"><button class="chip${!v.emoji ? ' on' : ''}" data-v="">None</button>${EMOJIS.map(e => `<button class="chip emoji${v.emoji === e ? ' on' : ''}" data-v="${e}">${e}</button>`).join('')}</div></div>
           <label class="toggle"><input type="checkbox" id="ceLabel"><span>Show the title on the cover</span></label>
@@ -135,6 +156,10 @@ async function coverEditor(nb) {
         b.innerHTML = `<div class="field"><label class="lbl">Color</label><div class="seg" id="ceColor">${swatchHtml(COVER_COLORS, v.color)}<label class="cswatch custom" title="Any color"><input type="color" value="${esc(v.color)}"></label></div></div>` +
           (v.type === 'pattern' ? `<div class="field"><label class="lbl">Pattern</label><div class="pat-grid">${PATTERN_NAMES.map(([k, l]) =>
             `<button class="pat${(v.pattern || 'stripes') === k ? ' on' : ''}" data-pat="${k}" style="background:${PATTERNS[k]}, ${esc(v.color)}"><span>${l}</span></button>`).join('')}</div></div>` : '');
+      else if (v.type === 'art') {
+        v.art ||= ART_DESIGNS[0][0]; const set = l => `<div class="pat-grid">${l.map(([k, n]) => `<button class="pat art${v.art === k ? ' on' : ''}" data-art="${k}"><img alt="" loading="lazy" draggable="false" src="${artUrl('c-' + k)}"><span>${n}</span></button>`).join('')}</div>`;
+        b.innerHTML = `<div class="field"><label class="lbl">Notebooks</label>${set(ART_DESIGNS)}</div><div class="field"><label class="lbl">Scenes</label>${set(BACKDROPS.filter(x => x.art).map(x => [x.key, x.name]))}</div>`;
+      }
       else if (v.type === 'gradient')
         b.innerHTML = `<div class="field"><label class="lbl">Gradient</label><div class="pat-grid">${GRADS.map((g, i) =>
           `<button class="pat${(v.grad || 0) === i ? ' on' : ''}" data-grad="${i}" style="background:linear-gradient(135deg,${g[0]},${g[1]})"></button>`).join('')}</div></div>`;
@@ -155,6 +180,7 @@ async function coverEditor(nb) {
       }
       const s = e.target.closest('#ceColor [data-v]'); if (s) { v.color = s.dataset.v; body(); return preview(); }
       const pt = e.target.closest('[data-pat]'); if (pt) { v.pattern = pt.dataset.pat; body(); return preview(); }
+      const ar = e.target.closest('[data-art]'); if (ar) { v.art = ar.dataset.art; $$('[data-art]', m.el).forEach(x => x.classList.toggle('on', x === ar)); return preview(); }
       const gr = e.target.closest('[data-grad]'); if (gr) { v.grad = +gr.dataset.grad; body(); return preview(); }
     }));
     $('#ceBody', m.el).addEventListener('input', e => { if (e.target.type === 'color') { v.color = e.target.value; preview(); } });
@@ -352,27 +378,18 @@ const tile = (k, ic, l, cls = '') => `<button class="tile ${cls}" data-m="${k}">
 const backHead = title => `<div class="pop-back"><button class="icon-btn" data-back>${icon('back')}</button><b>${title}</b></div>`;
 function moreRoot(box) {
   const i = currentIndex(), p = E.pages[i], { lesson, topic } = secAt(i), sec = topic || lesson;
-  const row = (k, ic, title, hint, cls = '') => `<button class="mm-row ${cls}" data-m="${k}"><span class="mm-ic">${icon(ic)}</span><span class="mm-t"><b>${title}</b>${hint ? `<small>${hint}</small>` : ''}</span></button>`;
+  const row = (k, ic, title, cls = '') => `<button class="mm-tile ${cls}" data-m="${k}"><span class="mm-ic">${icon(ic)}</span><span>${title}</span></button>`;
   const TABS = {
-    insert: ['Insert', 'plus', () =>
-      row('table', 'table', 'Table', 'Rows and columns, with graphs') + row('img', 'image', 'Image', 'A picture on this page') +
-      row('stk', 'sticker', 'Stickers', 'Labels, symbols and your own') + row('lay', 'layout', 'Page layout', 'Cornell, lab report, to-do…') +
-      row('photos', 'photos', 'Photo pages', 'Each photo becomes a new page') + row('doc', 'file', 'PDF or Word', 'Add its pages after this one') +
-      (E.clip ? row('paste', 'paste', 'Paste', 'What you copied') : '')],
-    page: ['Page', 'file', () =>
-      row('addp', 'addpage', 'Add page', 'A blank page after this one') + row('hist', 'clock', 'Page history', 'See and restore earlier versions') +
-      row('tpl', 'tpl', 'Lines & grid', 'Change this page’s paper') + row('size', 'size', 'Page size', 'A4, letter, or drag the edges') + row('paper', 'palette', 'Paper colour', '') +
-      row('bm', 'bookmark', p.bookmark ? 'Remove bookmark' : 'Bookmark', '', p.bookmark ? 'on' : '') + row('dup', 'copy', 'Duplicate page', '') +
-      row('selall', 'selall', 'Select everything', '') + row('png', 'export', 'Save as image', '') + (canSharpen() ? row('sharp', 'sparkle', 'Sharpen PDF', 'Pick the original file once') : '') + row('del', 'trash', 'Delete page', '', 'danger')],
-    nb: ['Notebook', 'layers', () =>
-      row('sec', 'layers', 'New lesson or topic', 'Starts a section at this page') + row('saved', 'star', 'Saved items', 'Questions and highlights you saved') +
-      row('rename', 'edit', 'Rename', '') + row('cover', 'palette', 'Cover', '') + row('pdf', 'export', 'Export PDF', '') + row('docx', 'file', 'Export Word', '')],
-    study: ['Study', 'sparkle', () =>
-      row('ask', 'sparkle', 'Ask Claude', 'Explain or check what’s on screen', 'claude') + row('find', 'search', 'Find', 'Search text and handwriting') + (nbSyllabus() ? row('syl', 'syllabus', 'Syllabus', 'This subject’s syllabus') : '') +
-      row('rem', 'bell', 'Reminders', 'Tasks and deadlines') + row('recs', 'mic', 'Recordings', 'Lectures you recorded here') +
-      row('split', 'split', REF.nb ? 'Close split view' : 'Split view', 'Another notebook side by side', REF.nb ? 'on' : '') +
-      row('calc', 'calc', 'Calculator', '') + row('pencil', 'hand', S.pencilOnly ? 'Pencil only: on' : 'Pencil only: off', 'Fingers scroll instead of drawing', S.pencilOnly ? 'on' : '') +
-      row('laser', 'laser', 'Laser pointer', 'For presenting') + row('wheel', 'settings', 'Customise the wheel', 'The tools you get when you hold a finger on the page') + row('help', 'help', 'Help', '') + row('marble', 'marble', 'Marble Drop', 'A little break: a game on this page')],
+    insert: ['Insert', 'plus', () => row('table', 'table', 'Table') + row('img', 'image', 'Image') + row('stk', 'sticker', 'Stickers') + row('lay', 'layout', 'Page layout') +
+      row('photos', 'photos', 'Photo pages') + row('doc', 'file', 'PDF or Word') + (E.clip ? row('paste', 'paste', 'Paste') : '')],
+    page: ['Page', 'file', () => row('addp', 'addpage', 'Add page') + row('dup', 'copy', 'Duplicate') + row('bm', 'bookmark', 'Bookmark', p.bookmark ? 'on' : '') + row('hist', 'clock', 'History') +
+      row('tpl', 'tpl', 'Lines & grid') + row('size', 'size', 'Page size') + row('paper', 'palette', 'Paper colour') + row('selall', 'selall', 'Select all') +
+      row('png', 'export', 'Save image') + (canSharpen() ? row('sharp', 'sparkle', 'Sharpen PDF') : '') + row('del', 'trash', 'Delete page', 'danger')],
+    nb: ['Notebook', 'layers', () => row('sec', 'layers', 'New lesson') + row('saved', 'star', 'Saved items') + row('rename', 'edit', 'Rename') + row('cover', 'palette', 'Cover') +
+      row('pdf', 'export', 'Export PDF') + row('docx', 'file', 'Export Word')],
+    study: ['Study', 'sparkle', () => row('ask', 'sparkle', 'Ask Claude', 'claude') + row('find', 'search', 'Find') + (nbSyllabus() ? row('syl', 'syllabus', 'Syllabus') : '') + row('rem', 'bell', 'Reminders') +
+      row('recs', 'mic', 'Recordings') + row('split', 'split', 'Split view', REF.nb ? 'on' : '') + row('calc', 'calc', 'Calculator') + row('pencil', 'hand', 'Pencil only', S.pencilOnly ? 'on' : '') +
+      row('laser', 'laser', 'Laser pointer') + row('wheel', 'settings', 'Tool wheel') + row('marble', 'marble', 'Marble Drop') + row('help', 'help', 'Help')],
   };
   let tab = TABS[S.moreTab] ? S.moreTab : 'insert';
   const draw = () => {

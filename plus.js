@@ -21,6 +21,15 @@ const PLUS_DEFAULTS = {
   favBar: true, favOpen: true, wheel: true, dblSwap: true, refW: 0.42,
 };
 for (const [k, v] of Object.entries(PLUS_DEFAULTS)) if (S[k] === undefined) S[k] = structuredClone(v);
+const DBL_TAPS = [['swap', 'Last tool'], ['eraser', 'Eraser'], ['hl', 'Highlighter'], ['undo', 'Undo'], ['wheel', 'Tool wheel'], ['off', 'Nothing']];
+if (!DBL_TAPS.some(([k]) => k === S.dblTap)) S.dblTap = S.dblSwap === false ? 'off' : 'swap';
+function doubleTap(x, y) {
+  if (S.dblTap === 'undo') return undo();
+  if (S.dblTap === 'wheel') return openWheel(x, y);
+  const back = prevTool && prevTool !== E.tool ? prevTool : (E.tool === 'pen' ? 'eraser' : 'pen');
+  const t = S.dblTap === 'swap' ? back : E.tool !== S.dblTap ? S.dblTap : back;                // eraser and highlighter: on, then back again
+  setTool(t); toast('⇄ ' + TOOL_NAMES[t], 800);
+}
 const metaGet = async (k, d) => (await db.get('blobs', 'meta:' + k)) ?? d;
 const metaPut = (k, v) => db.put('blobs', v, 'meta:' + k);
 const longPress = (el, fn, ms = 520) => {
@@ -138,11 +147,11 @@ function bootGestures() {
   const end = e => {
     if (lp && e.pointerId === lp.id) { clearTimeout(lp.t); lp = null; }
     // finger double-tap on the page swaps back to the previous tool
-    if (e.type !== 'pointerup' || e.pointerType !== 'touch' || !S.pencilOnly || !S.dblSwap || wheelEl) return;
+    if (e.type !== 'pointerup' || e.pointerType !== 'touch' || !S.pencilOnly || S.dblTap === 'off' || wheelEl) return;
     if (!e.target.closest?.('.page') || e.target.closest('.text-item, .tbl, .hit, .plink-go, .page-tabs')) return;
     const now = Date.now();
     if (lastTap && now - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 40 && !E.sel) {
-      lastTap = null; const t = prevTool && prevTool !== E.tool ? prevTool : (E.tool === 'pen' ? 'eraser' : 'pen'); setTool(t); toast('⇄ ' + TOOL_NAMES[t], 800);
+      lastTap = null; doubleTap(e.clientX, e.clientY);
     } else lastTap = { t: now, x: e.clientX, y: e.clientY };
   };
   scroller.addEventListener('pointerup', end); scroller.addEventListener('pointercancel', end);

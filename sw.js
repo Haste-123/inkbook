@@ -1,5 +1,5 @@
 /* Offline support: caches the app + libraries so it works with no internet. */
-const VERSION = 'inkbook-v51', LIBCACHE = 'inkbook-libs-1';      // the libraries have fixed versions, so they stay when the app updates
+const VERSION = 'inkbook-v52', LIBCACHE = 'inkbook-libs-1', ARTCACHE = 'inkbook-art-1';      // the libraries have fixed versions, so they stay when the app updates
 const CORE = ['./', './index.html', './styles.css', './app.js', './features.js', './extras.js', './organize.js', './typeset.js', './tables.js', './plus.js', './reminders.js', './declick.js', './sync.js', './history.js', './phone.js', './edit.js', './board.js', './sharp.js', './syllabus.js', './select.js', './smooth.js', './backdrops.js', './marble.js', './io.js', './manifest.json',
   './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 const LIBS = [
@@ -35,7 +35,7 @@ self.addEventListener('activate', e => {
   e.waitUntil((async () => {
     const libs = await caches.open(LIBCACHE);
     for (const k of await caches.keys()) {
-      if (k === VERSION || k === LIBCACHE || !k.startsWith('inkbook-')) continue;
+      if (k === VERSION || k === LIBCACHE || k === ARTCACHE || !k.startsWith('inkbook-')) continue;
       const old = await caches.open(k);                            // keep fonts and the handwriting reader you already downloaded
       for (const r of await old.keys()) if (CDN.has(new URL(r.url).hostname) && !(await libs.match(r))) { const res = await old.match(r); if (res) await libs.put(r, res).catch(() => {}); }
       await caches.delete(k);
@@ -47,7 +47,14 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const req = e.request; if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin === self.location.origin) {
+  if (url.origin === self.location.origin && url.pathname.includes('/art/')) {      // backgrounds and covers: kept after the first time you see them
+    e.respondWith((async () => {
+      const cache = await caches.open(ARTCACHE), hit = await cache.match(req); if (hit) return hit;
+      const res = await fetch(req).catch(() => null); if (!res) return new Response('Offline', { status: 503 });
+      if (res.ok) e.waitUntil(cache.put(req, res.clone()).catch(() => {}));
+      return res;
+    })());
+  } else if (url.origin === self.location.origin) {
     // the app's own files: all from one version, so an update never mixes old and new files
     e.respondWith((async () => {
       const cache = await caches.open(VERSION);

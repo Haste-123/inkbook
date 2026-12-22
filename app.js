@@ -15,7 +15,7 @@ const fmtDate = t => new Date(t).toLocaleDateString(undefined, { month: 'short',
 const safeName = s => (s || 'notes').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'notes';
 const nextFrame = () => new Promise(r => setTimeout(r));
 
-const APP_VERSION = '51';
+const APP_VERSION = '52';
 const PAGE_W = 1000, A4_H = 1414, ZMIN = 0.25, ZMAX = 4, MAX_PX = 12e6;
 // Keep the installed app up to date: check for a new version whenever the app comes back to the
 // front, and switch to it automatically (or offer a one-tap update while a notebook is open).
@@ -433,7 +433,16 @@ function openModal(html, cls = '') {
   let downOn = null;                                             // selecting text and letting go outside the window doesn't close it
   back.addEventListener('pointerdown', e => { downOn = e.target; });
   back.addEventListener('click', e => { if ((e.target === back && (!downOn || downOn === back)) || e.target.closest('[data-close]')) m.close(); });
-  document.body.appendChild(back); return m;
+  holdStill(back); document.body.appendChild(back); return m;
+}
+// Dragging on a window: it scrolls if there is more to see, otherwise nothing moves (not even the page behind it).
+function holdStill(root) {
+  root.addEventListener('touchmove', e => {
+    if (!e.cancelable || e.target.closest('input, textarea, [contenteditable]')) return;
+    for (let x = e.target; x && x !== root.parentElement; x = x.parentElement)
+      if (x.scrollHeight > x.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(x).overflowY) || x.scrollWidth > x.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(x).overflowX)) return;
+    e.preventDefault();
+  }, { passive: false });
 }
 function promptText(title, value = '', placeholder = '') {
   return new Promise(res => {
@@ -662,19 +671,14 @@ function folderPicker(title, exclude = new Set()) {
   return menu(title, items).then(v => v === null ? null : v === '__root' ? '' : v);
 }
 async function nbMenu(nb) {
+  const shot = $(`#libContent [data-id="${nb.id}"] img[src]`)?.src, em = coverOf(nb).emoji;
   const v = await menu(nb.title, [
-    { label: 'Open', value: 'open' },
-    { label: nb.starred ? 'Remove from favorites' : 'Add to favorites', value: 'star' },
-    { label: nb.syl ? 'Remove from Syllabus' : 'Use as syllabus', value: 'syl', hint: nb.syl ? '' : 'One tap away on Home and on your iPhone' },
-    { label: 'Customize cover…', value: 'cover', hint: 'Color, gradient, pattern, photo or first page' },
-    { label: 'Edit name & folder', value: 'edit' },
-    { label: 'Move to folder…', value: 'move' },
-    { label: 'Duplicate', value: 'dup' },
-    { label: 'Export as PDF', value: 'pdf' },
-    { label: 'Export as Word (.docx)', value: 'docx' },
-    { label: 'Select several…', value: 'several', icon: 'check', hint: 'Pick notebooks to delete together' },
+    { label: 'Open', value: 'open', tile: true }, { label: 'Favorite', value: 'star', tile: true, on: nb.starred }, { label: 'Cover', value: 'cover', tile: true }, { label: 'Rename', value: 'edit', tile: true },
+    { label: 'Move', value: 'move', half: true }, { label: 'Duplicate', value: 'dup', half: true },
+    { label: nb.syl ? 'Not a syllabus' : 'Use as syllabus', value: 'syl', half: true }, { label: 'Select several', value: 'several', half: true },
+    { label: 'Export PDF', value: 'pdf', half: true }, { label: 'Export Word', value: 'docx', half: true },
     { label: 'Delete notebook', value: 'del', danger: true },
-  ]);
+  ], { cls: 'sheet-nb', top: `<span class="mini-cover" style="background:${esc(coverBg(nb))}">${shot ? `<img alt="" src="${esc(shot)}">` : ''}${em ? `<span class="mini-emoji">${esc(em)}</span>` : ''}</span><span class="sheet-id"><b>${esc(nb.title)}</b><small>${nbMeta(nb)}</small></span>` });
   if (v === 'open') return openNotebook(nb.id);
   if (v === 'several') return pickStart('nbs', $('#libContent'), () => showLibrary(), { first: nb.id });
   if (v === 'star') { nb.starred = !nb.starred; await db.put('notebooks', nb); }
@@ -690,9 +694,9 @@ async function nbMenu(nb) {
 }
 async function folderMenu(f) {
   const v = await menu(f.name, [
-    { label: 'Open', value: 'open' }, { label: 'Rename & color', value: 'edit' }, { label: 'New notebook here', value: 'nb' },
-    { label: 'New subfolder', value: 'sub' }, { label: 'Move folder…', value: 'move' }, { label: 'Delete folder', value: 'del', danger: true },
-  ]);
+    { label: 'Open', value: 'open', tile: true }, { label: 'Edit', value: 'edit', tile: true }, { label: 'Notebook', value: 'nb', tile: true, icon: 'plus' }, { label: 'Subfolder', value: 'sub', tile: true },
+    { label: 'Move folder', value: 'move', half: true }, { label: 'Delete', value: 'del', danger: true, half: true },
+  ], { cls: 'sheet-nb', top: `<span class="sheet-fold" style="--c:${esc(f.color)}">${f.emoji ? esc(f.emoji) : icon('folder')}</span><span class="sheet-id"><b>${esc(f.name)}</b><small>${NBS.filter(n => n.folderId === f.id).length} notebooks</small></span>` });
   if (v === 'open') return openFolder(f.id);
   if (v === 'edit') { const r = await folderForm(f); if (r) { Object.assign(f, r); await db.put('folders', f); } }
   if (v === 'nb') { LIB.view = 'folder'; LIB.folderId = f.id; return newNotebook(); }
@@ -783,12 +787,11 @@ async function duplicateNotebook(nb) {
   await db.put('notebooks', copy); closeProgress(); toast('Duplicated');
 }
 async function newMenu() {
-  const v = await menu('Create', [
-    { label: 'New notebook', value: 'nb', hint: LIB.view === 'folder' ? 'In ' + folderById(LIB.folderId)?.name : 'Paper, size and cover of your choice' },
-    { label: 'New folder', value: 'folder', hint: LIB.view === 'folder' ? 'Inside ' + folderById(LIB.folderId)?.name : 'For a course, semester or subject' },
-    { label: 'Import notes (PDF, Word, ZIP, photos)…', value: 'import', hint: 'Bring notes over from another app' },
-    { label: 'Convert a file (PDF ↔ Word)…', value: 'convert' },
-  ]);
+  const here = LIB.view === 'folder' && folderById(LIB.folderId)?.name;
+  const v = await menu(here ? 'New in ' + here : 'New', [
+    { label: 'Notebook', value: 'nb', card: true, icon: 'edit', hint: 'Pick paper and size' }, { label: 'Folder', value: 'folder', card: true, hint: 'For a course' },
+    { label: 'Import', value: 'import', card: true, hint: 'PDF, Word, ZIP, photos' }, { label: 'Convert', value: 'convert', card: true, hint: 'PDF ↔ Word' },
+  ], { cls: 'sheet-new' });
   if (v === 'nb') await newNotebook();
   if (v === 'folder') { if (await newFolder(curFolder() || null)) showLibrary(); }
   if (v === 'import') await importNotesFlow();
@@ -1186,7 +1189,7 @@ function openPopover(anchor, kind, build, avoid) {
   if (pop && pop._anchor === anchor) { closePopover(); return; }
   closePopover();
   pop = document.createElement('div'); pop.className = 'popover pop-' + kind; pop._anchor = anchor; pop.dataset.kind = kind;
-  const inner = document.createElement('div'); pop.appendChild(inner); document.body.appendChild(pop);
+  const inner = document.createElement('div'); pop.appendChild(inner); holdStill(pop); document.body.appendChild(pop);
   build(inner);
   placePopover(anchor, avoid);
   setTimeout(() => document.addEventListener('pointerdown', popOutside, true));
@@ -2339,8 +2342,7 @@ function openSettings() {
     <div class="version-row"><span>Version <b>${APP_VERSION}</b></span><button class="chip" id="sUpdate">Check for updates</button></div>
     <div class="field"><label class="lbl">App name</label><input type="text" id="sName" value="${esc(S.appName)}"></div>
     <div class="field"><label class="lbl">Theme</label><div class="seg" id="sTheme">${segHtml([['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], S.theme)}</div></div>
-    <div class="field"><label class="lbl">Night background</label><div class="bd-grid" id="sBackdrop"></div>
-      <label class="toggle"><input type="checkbox" data-k="backdropDesk" ${S.backdropDesk ? 'checked' : ''}><span>Also show it behind the pages of a notebook</span></label></div>
+    <div class="field"><label class="lbl">Night background</label><button class="bd-open" id="sBackdrop"></button></div>
     <div class="field"><label class="lbl">Accent color</label><div class="seg" id="sAccent">${swatchHtml(ACCENTS, S.accent)}<label class="cswatch custom" title="Custom color"><input type="color" id="sAccentCustom" value="${S.accent}"></label></div></div>
     <div class="field"><label class="lbl">Interface font</label><div class="seg" id="sFont">${segHtml([['system', 'System'], ['rounded', 'Rounded'], ['serif', 'Serif'], ['mono', 'Typewriter']], S.uiFont)}</div></div>
     <div class="field"><label class="lbl">Desk behind the pages</label><div class="seg" id="sDesk">${segHtml([['dots', 'Dots'], ['plain', 'Plain'], ['grid', 'Grid'], ['warm', 'Warm wood'], ['night', 'Night']], S.desk)}</div></div>
@@ -2361,22 +2363,24 @@ function openSettings() {
       <label class="toggle"><input type="checkbox" data-k="shapeSnap" ${S.shapeSnap ? 'checked' : ''}><span>Hold the pen still to snap lines and shapes</span></label>
       <label class="toggle"><input type="checkbox" data-k="favBar" ${S.favBar ? 'checked' : ''}><span>Show the pen presets bar</span></label>
       <label class="toggle"><input type="checkbox" data-k="wheel" ${S.wheel ? 'checked' : ''}><span>Press and hold a finger on the page for the tool wheel</span></label>
-      <label class="toggle"><input type="checkbox" data-k="dblSwap" ${S.dblSwap ? 'checked' : ''}><span>Double-tap with a finger to switch back to the last tool</span></label>
     </div>
+    <div class="field"><label class="lbl">Double-tap with a finger</label><div class="seg" id="sDbl">${segHtml(DBL_TAPS, S.dblTap)}</div>
+      <p class="hint">Works on a page while only Apple Pencil draws. The double-tap on the Pencil itself can't be used: Apple doesn't pass it on to web apps.</p></div>
     <div class="field"><label class="lbl">Your data <span id="sStorage"></span></label>
       <div class="seg"><button class="chip" id="sBackup">Back up everything</button><button class="chip" id="sRestore">Restore a backup</button></div>
       <p class="hint">Notes are stored only on this device. Back up now and then and keep the file in iCloud Drive (Files app).</p></div>
     <div class="modal-actions"><button class="btn primary" data-close>Done</button></div>`);
   setSyncStatus(syncing ? 'syncing' : undefined);
   $('.set-tools', m.el).onclick = e => { const k = e.target.closest('[data-st]')?.dataset.st; if (!k) return; m.close(); guard({ sync: syncMenu, import: importNotesFlow, convert: converterFlow, help: () => openHelp() }[k])(); };
-  wireSeg($('#sTheme', m.el), v => { S.theme = v; if (v === 'light' && S.backdrop) { S.backdrop = ''; toast('The night background is off in the light theme', 2200); } saveSettings(); backdropPicker($('#sBackdrop', m.el)); });
-  backdropPicker($('#sBackdrop', m.el));
+  wireSeg($('#sTheme', m.el), v => { S.theme = v; if (v === 'light' && S.backdrop) { S.backdrop = ''; toast('The night background is off in the light theme', 2200); } saveSettings(); backdropButton($('#sBackdrop', m.el)); });
+  backdropButton($('#sBackdrop', m.el));
   wireSeg($('#sAccent', m.el), v => { S.accent = v; saveSettings(); });
   $('#sAccentCustom', m.el).oninput = e => { S.accent = e.target.value; saveSettings(); };
   wireSeg($('#sPaper', m.el), v => { S.paper = v; saveSettings(); });
   wireSeg($('#sSize', m.el), v => { S.pageSize = v; saveSettings(); });
   wireSeg($('#sPaperColor', m.el), v => { S.paperColor = v; saveSettings(); });
   wireSeg($('#sPen', m.el), v => { S.penStyle = v; saveSettings(); });
+  wireSeg($('#sDbl', m.el), v => { S.dblTap = v; saveSettings(); });
   $('#sUpdate', m.el).onclick = () => checkForUpdate();
   wireSeg($('#sFont', m.el), v => { S.uiFont = v; saveSettings(); });
   wireSeg($('#sDesk', m.el), v => { S.desk = v; saveSettings(); });
