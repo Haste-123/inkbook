@@ -206,7 +206,7 @@ async function stickersFlow() {
     if (tab === 'mine') body.innerHTML = mine.length ? `<div class="stk-grid">${mine.map((s, i) => `<div class="stk mine-stk" data-m="${i}">${s.thumb ? `<img src="${s.thumb}" alt="">` : ''}<small>${esc(s.name)}</small><button class="stk-x" data-x="${i}" title="Delete">×</button></div>`).join('')}</div>`
       : `<div class="empty">No stickers yet. Select something you drew with the lasso, then tap ⋯ → Save as sticker.</div>`;
     $$('.ink-stk canvas', body).forEach(cv => {
-      const strokes = inkSticker(cv.parentElement.dataset.k, E.color.pen || '#1f2430'), b = groupBox(strokes);
+      const strokes = inkSticker(cv.parentElement.dataset.k, E.color.pen || '#1f2430'), b = strokesBox(strokes);
       const k = Math.min(110 / (b[2] - b[0] + 10), 70 / (b[3] - b[1] + 10)), x = cv.getContext('2d');
       x.setTransform(k, 0, 0, k, (120 - (b[2] - b[0]) * k) / 2 - b[0] * k, (80 - (b[3] - b[1]) * k) / 2 - b[1] * k);
       strokes.forEach(s => drawStroke(x, s, 1, false));
@@ -220,12 +220,12 @@ async function stickersFlow() {
     const p = E.pages[currentIndex()], d = b.dataset; m.close();
     if (d.b) { const [t, c] = BADGES[+d.b]; const cv = badgeCanvas(t, c); return addImageSticker(cv, Math.round(cv.width / 3 * 1.1)); }
     if (d.e) return addImageSticker(emojiCanvas(STK_EMOJIS[+d.e]), 90);
-    if (d.k) { const strokes = inkSticker(d.k, E.color.pen), bx = groupBox(strokes), c = viewCenter(p); return pasteGroup({ strokes, box: bx }, p, { x: c.x - (bx[2] - bx[0]) / 2, y: c.y - (bx[3] - bx[1]) / 2 }); }
+    if (d.k) { const strokes = inkSticker(d.k, E.color.pen), bx = strokesBox(strokes), c = viewCenter(p); return pasteGroup({ strokes, box: bx }, p, { x: c.x - (bx[2] - bx[0]) / 2, y: c.y - (bx[3] - bx[1]) / 2 }); }
     if (d.m) { const s = mine[+d.m], c = viewCenter(p); return pasteGroup(s, p, { x: c.x - s.w / 2, y: c.y - s.h / 2 }); }
   }));
   draw();
 }
-function groupBox(strokes) {
+function strokesBox(strokes) {
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
   for (const s of strokes) for (let i = 0; i < s.p.length; i += 3) { x0 = Math.min(x0, s.p[i]); x1 = Math.max(x1, s.p[i]); y0 = Math.min(y0, s.p[i + 1]); y1 = Math.max(y1, s.p[i + 1]); }
   return [x0, y0, x1, y1];
@@ -470,13 +470,19 @@ async function lectureChain(mic) {
 document.addEventListener('pointerdown', e => { if (e.pointerType === 'pen' && REC?.chain) REC.chain.tap(e.timeStamp); }, true);
 document.addEventListener('change', e => { if (e.target.matches?.('[data-recclean]')) { S.recClean = e.target.checked; saveSettings(); } });
 if (S.recClean === undefined) S.recClean = true;
+let recStarting = false;
 async function startRecording() {
+  if (recStarting || REC || !E.nb) return;
+  recStarting = true; try { await beginRecording(); } finally { recStarting = false; }
+}
+async function beginRecording() {
   if (!navigator.mediaDevices?.getUserMedia || !window.MediaRecorder) return toast('Recording is not supported in this browser');
   const clean = S.recClean !== false;
   let mic, chain = null;
   try { mic = await navigator.mediaDevices.getUserMedia({ audio: clean ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false } : { echoCancellation: true, noiseSuppression: true } }); }
   catch { return toast('Inkbook needs microphone access. Allow it in iPad Settings → Safari → Microphone.', 5000); }
   if (clean) { try { chain = await lectureChain(mic); } catch (e) { console.warn(e); chain = null; } }
+  if (!E.nb) { mic.getTracks().forEach(t => t.stop()); chain?.stop(); return; }     // you left the notebook while the microphone was starting
   const stream = chain?.stream || mic;
   const type = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find(t => MediaRecorder.isTypeSupported?.(t)) || '';
   const rec = new MediaRecorder(stream, type ? { mimeType: type, audioBitsPerSecond: 96000 } : { audioBitsPerSecond: 96000 });
@@ -660,8 +666,9 @@ function wireRefPane(pane) {
 // Planner: exam countdowns and study tasks per subject (folder)
 // =====================================================================
 let PLAN = { exams: [], tasks: [] };
-const loadPlan = async () => (PLAN = await metaGet('planner', { exams: [], tasks: [] }));
-const savePlan = async () => { await metaPut('planner', PLAN); globalThis.onPlanSaved?.(); };
+let planV = 0;
+const loadPlan = async () => { for (;;) { const v = planV, p = await metaGet('planner', { exams: [], tasks: [] }); if (v === planV) return (PLAN = p); } };   // saved meanwhile? read again, so an old copy never replaces it
+const savePlan = async () => { planV++; await metaPut('planner', PLAN); globalThis.onPlanSaved?.(); };
 const today0 = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
 const isoDay = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const parseDay = s => { const [y, m, d] = (s || '').split('-').map(Number); return y ? new Date(y, m - 1, d) : null; };
@@ -798,9 +805,9 @@ async function studyPlanFlow(x) {
       <div class="plan-prev"></div>
       <div class="modal-actions"><button class="btn" data-close>Cancel</button><button class="btn primary" data-ok>Add to planner</button></div>`, '');
     const build = () => {
-      const days = Math.max(1, left - (mock ? 1 : 0)), start = today0().getTime();
-      const out = topics.map((tp, i) => ({ text: 'Review: ' + tp, due: isoDay(new Date(start + Math.min(days - 1, Math.floor(i * days / topics.length)) * 864e5)) }));
-      if (mock) out.push({ text: `Practice for ${x.title}: redo saved questions & problems`, due: isoDay(new Date(start + (left - 1) * 864e5)) });
+      const days = Math.max(1, left - (mock ? 1 : 0));
+      const out = topics.map((tp, i) => ({ text: 'Review: ' + tp, due: isoDay(dayPlus(Math.min(days - 1, Math.floor(i * days / topics.length)))) }));
+      if (mock) out.push({ text: `Practice for ${x.title}: redo saved questions & problems`, due: isoDay(dayPlus(left - 1)) });
       return out;
     };
     const draw = () => { $('.plan-prev', m.el).innerHTML = `<div class="task-list">${build().map(t => `<div class="task"><span class="tk-box"></span><div class="tk-main"><b>${esc(t.text)}</b><span>${fmtDay(t.due)}</span></div></div>`).join('')}</div>`; };

@@ -197,8 +197,10 @@ function makeComposer(host, { placeholder = 'Add a task… e.g. Lab report due f
     $('[data-cnote]', el).classList.toggle('set', !!note.value.trim());
     const ph = $('[data-cphoto]', el); ph.classList.toggle('set', st.imgs.length > 0); $('span', ph).innerHTML = st.imgs.length ? `${st.imgs.length} photo${st.imgs.length > 1 ? 's' : ''}<i class="cph-x" data-cphrm title="Remove photos">✕</i>` : '';
   };
+  let adding = false;
   const add = guard(async () => {
     const raw = inp.value.trim(); if (!raw) { inp.focus(); return toast('Type the task first'); }
+    if (adding) return; adding = true; setTimeout(() => { adding = false; }, 400);        // a quick double tap adds it once
     const k = fkey(), d = due();
     const t = { id: uid(), text: st.auto.text || raw, folderId: k && !k.startsWith('tag:') ? k : null, ...(k.startsWith('tag:') ? { tag: k.slice(4) } : {}),
       due: d || '', time: d ? time() || '' : '', note: note.value.trim(), done: false, ...(st.imgs.length ? { imgs: [...st.imgs] } : {}) };
@@ -458,20 +460,20 @@ async function remCheck() {
   try {
     await loadPlan(); remBadges();
     if (!S.remNotify || !canNotify() || Notification.permission !== 'granted') return;
-    const now = Date.now(); let changed = false;
+    const now = Date.now(), told = new Set();
     for (const t of PLAN.tasks) {
       if (t.done || !t.due || t.n1) continue;
       if (now >= notifyAt(t) && now < dueAt(t)) {
         const dd = daysTo(t.due);
         await remNotify(dd <= 0 ? '⏰ Due today' : '⏰ Due tomorrow', `${t.text}\n${remSubj(t)[0]} · ${dueLabel(t)}`, t.id);
-        t.n1 = true; changed = true;
+        told.add(t.id);
       }
     }
     for (const x of PLAN.exams) {
       if (x.n1) continue; const e = { due: x.date, time: x.time };
-      if (now >= notifyAt(e) && now < dueAt(e)) { await remNotify(daysTo(x.date) <= 0 ? '📚 Exam today' : '📚 Exam tomorrow', `${x.title}\n${subjName(x.folderId)} · ${dueLabel(e)}${x.where ? ' · ' + x.where : ''}`, 'ex' + x.id); x.n1 = true; changed = true; }
+      if (now >= notifyAt(e) && now < dueAt(e)) { await remNotify(daysTo(x.date) <= 0 ? '📚 Exam today' : '📚 Exam tomorrow', `${x.title}\n${subjName(x.folderId)} · ${dueLabel(e)}${x.where ? ' · ' + x.where : ''}`, 'ex' + x.id); told.add(x.id); }
     }
-    if (changed) await savePlan();
+    if (told.size) { await loadPlan(); for (const o of [...PLAN.tasks, ...PLAN.exams]) if (told.has(o.id)) o.n1 = true; await savePlan(); }
   } catch (e) { console.warn(e); } finally { remChecking = false; }
 }
 function remBadges() {
@@ -572,10 +574,10 @@ function feedIcs() {
   const T = PLAN.calTest, test = T && Date.now() < T.at + 3600e3 ? [{ id: 'inkbook-test-' + T.at, title: '✅ Inkbook test alert', due: isoDay(new Date(T.at)), time: `${pad2(new Date(T.at).getHours())}:${pad2(new Date(T.at).getMinutes())}`, desc: 'If you got this alert, Calendar alerts work. It disappears by itself.', triggers: ['PT0M'] }] : [];
   return toIcs([...ts, ...xs, ...test], { name: 'Inkbook', stamp: '20260101T000000Z' });
 }
-let csTimer = null, csBusy = false;
+let csTimer = null, csBusy = false, csV = 0;
 function calSyncSoon(ms = 2500) {
   if (!CS?.on) return;
-  CS.dirty = true; csSave(); clearTimeout(csTimer); csTimer = setTimeout(() => calSyncNow(), ms); refreshStatusChips();
+  csV++; CS.dirty = true; csSave(); clearTimeout(csTimer); csTimer = setTimeout(() => calSyncNow(), ms); refreshStatusChips();
 }
 // Every Inkbook calendar file on the account (a second device may have made its own): all of them get updated
 async function inkbookGists(token) {
@@ -583,12 +585,13 @@ async function inkbookGists(token) {
   return list.filter(g => /^Inkbook calendar/.test(g.description || '') && g.files?.['inkbook.ics']).sort((a, b) => a.created_at.localeCompare(b.created_at));
 }
 async function calSyncNow(force = false) {
-  if (!CS?.on || csBusy) return false;
+  if (!CS?.on) return false;
+  if (csBusy) { calSyncSoon(2000); return false; }                          // one is running: go again after it
   if (!navigator.onLine) { CS.dirty = true; csSave(); return false; }        // not an error: it goes out when you're back online
   csBusy = true;
   refreshStatusChips();
   try {
-    await loadPlan();
+    const v0 = csV; await loadPlan();
     const ics = feedIcs(), h = csHash(ics);
     if (!CS.scanAt || Date.now() - CS.scanAt > 6 * 3600e3) {
       try { const gs = await inkbookGists(CS.token); CS.gists = [...new Set([CS.gistId, ...gs.map(g => g.id)])]; CS.scanAt = Date.now(); if (CS.gists.length > 1) force = true; } catch { }
@@ -600,8 +603,10 @@ async function calSyncNow(force = false) {
         catch (e) { if (e.status === 404) CS.gists = CS.gists.filter(x => x !== id); }
       }
     }
-    Object.assign(CS, { hash: h, dirty: false, last: Date.now(), err: '' }); csSave(); return true;
+    if (!CS) return false;                                                  // turned off meanwhile
+    Object.assign(CS, { hash: h, dirty: csV !== v0, last: Date.now(), err: '' }); csSave(); return true;
   } catch (e) {
+    if (!CS) return false;
     CS.err = e.message; csSave();
     if (e.status === 401 || e.status === 403 || e.status === 404) toast('📅 Calendar sync stopped: ' + e.message + '. Open Reminders → Calendar to fix it.', 6000);
     return false;
@@ -875,7 +880,7 @@ function wirePlanner2(root, box) {
         { label: 'Subjects', value: 'subj', icon: 'folder', hint: 'Add, rename or recolor' }, { label: sem() ? 'Semester' : 'Set semester start', value: 'sem', icon: 'calendar', hint: 'Track which week you are in' },
         { label: 'Add an exam', value: 'exam', icon: 'plus' }, { label: 'Paste a list', value: 'paste', icon: 'list', hint: 'e.g. your homework list from Notes' }]);
       if (v === 'done') { S.planShowDone = !S.planShowDone; saveSettings(); }
-      if (v === 'clear') { const n = PLAN.tasks.filter(t => t.done).length; if (await confirmBox(`Remove ${n} finished task${n > 1 ? 's' : ''}?`, 'Clear')) { await loadPlan(); PLAN.tasks = PLAN.tasks.filter(t => !t.done); await savePlan(); } }
+      if (v === 'clear') { const n = PLAN.tasks.filter(t => t.done).length; if (await confirmBox(`Remove ${n} finished task${n > 1 ? 's' : ''}?`, 'Clear')) { await loadPlan(); const im = PLAN.tasks.filter(t => t.done).flatMap(t => t.imgs || []); PLAN.tasks = PLAN.tasks.filter(t => !t.done); await savePlan(); for (const k of im) await db.del('blobs', k); } }
       if (v === 'subj') await subjectsFlow();
       if (v === 'sem') await semesterForm();
       if (v === 'exam') await examForm(null, planFilter && !planFilter.includes(':') && planFilter !== 'general' ? planFilter : null);
@@ -922,13 +927,13 @@ function statusSheet() {
       ${CS?.on ? `<p class="hint">Calendar shows a change <b>5–60 minutes</b> after it's sent: GitHub keeps each version of the calendar file for 5 minutes, then your iPhone and iPad download it on their own schedule. To check sooner, open Calendar → <b>Calendars</b> and pull the list down.</p>` : ''}
       <div class="modal-actions"><button class="btn primary" data-close>Done</button></div>`;
   };
-  const m = openModal(draw(), 'small');
-  const t = setInterval(() => { if (!m.el.isConnected) return clearInterval(t); m.el.innerHTML = draw(); }, 1000);
+  let shown = draw(); const m = openModal(shown, 'small');
+  const t = setInterval(() => { if (!m.el.isConnected) return clearInterval(t); const h = draw(); if (h !== shown) m.el.innerHTML = shown = h; }, 1000);
   m.el.addEventListener('click', guard(async e => {
     const b = e.target.closest('[data-now]'); if (!b) return;
     if (b.dataset.now === 'notes') await syncNow().catch(err => toast('⚠️ ' + err.message, 5000));
     else { CS.scanAt = 0; await calSyncNow(true); }
-    m.el.innerHTML = draw();
+    m.el.innerHTML = shown = draw();
   }));
 }
 document.addEventListener('click', e => { if (e.target.closest('[data-status]')) { e.stopPropagation(); statusSheet(); } }, true);

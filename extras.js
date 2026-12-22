@@ -157,10 +157,12 @@ async function ocrPage(p) {
   const worker = await getOcr(), rev = p.rev || 0;
   const { data } = await worker.recognize(c); c.width = c.height = 0;
   p.ocr = { rev, words: (data.words || []).filter(w => w.text.trim() && w.confidence > 25).map(w => ({ t: w.text, b: [w.bbox.x0 / s, w.bbox.y0 / s, w.bbox.x1 / s, w.bbox.y1 / s].map(Math.round) })) };
+  if (E.byId.get(p.id) !== p || (p.rev || 0) !== rev) return;     // you left the notebook (or wrote on the page) meanwhile: saving this old copy could undo newer work
   await db.put('pages', p);
 }
+let ocrUsed = false, ocrIdleT = null;
 async function runOcrQueue() {
-  if (ocrRunning || !E.nb) return; ocrRunning = true;
+  if (ocrRunning || !E.nb) return; ocrRunning = true; ocrUsed = true; clearTimeout(ocrIdleT);
   const nb = E.nb;
   try {
     for (;;) {
@@ -177,7 +179,10 @@ async function runOcrQueue() {
       if (F.open) runFind(false);
       await nextFrame();
     }
-  } finally { ocrRunning = false; }
+  } finally {
+    ocrRunning = false; clearTimeout(ocrIdleT);                 // the handwriting reader uses ~100 MB: let it go when it isn't needed
+    ocrIdleT = setTimeout(async () => { if (ocrRunning || !ocrWorkerP) return; const w = ocrWorkerP; ocrWorkerP = null; try { (await w).terminate(); } catch { } }, 60000);
+  }
   if (!ocrFailed && E.nb === nb) setFindStatus(E.pages.some(p => p.ocr) ? 'Searching handwriting, typed text and PDFs' : '');
 }
 function setFindStatus(t) { const el = $('#findStatus'); if (el) { el.textContent = t; el.hidden = !t; } }
@@ -285,5 +290,5 @@ function bootFind() {
   // keep highlights in place when pages are rebuilt; read handwriting in the background while a notebook is open
   const ob = buildPages; buildPages = function () { ob.apply(this, arguments); if (F.open) drawHits(); };
   const ol = leaveNotebook; leaveNotebook = async function () { closeFind(); return ol.apply(this, arguments); };
-  const oo = openNotebook; openNotebook = async function () { closeFind(); const r = await oo.apply(this, arguments); setTimeout(() => { if (E.nb && !ocrFailed && ocrWorkerP) runOcrQueue(); }, 1500); return r; };
+  const oo = openNotebook; openNotebook = async function () { closeFind(); const r = await oo.apply(this, arguments); setTimeout(() => { if (E.nb && !ocrFailed && ocrUsed && E.pages.some(needsOcr)) runOcrQueue(); }, 1500); return r; };
 }

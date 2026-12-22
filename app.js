@@ -15,7 +15,7 @@ const fmtDate = t => new Date(t).toLocaleDateString(undefined, { month: 'short',
 const safeName = s => (s || 'notes').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'notes';
 const nextFrame = () => new Promise(r => setTimeout(r));
 
-const APP_VERSION = '43';
+const APP_VERSION = '44';
 const PAGE_W = 1000, A4_H = 1414, ZMIN = 0.25, ZMAX = 4, MAX_PX = 12e6;
 // Keep the installed app up to date: check for a new version whenever the app comes back to the
 // front, and switch to it automatically (or offer a one-tap update while a notebook is open).
@@ -30,14 +30,17 @@ function setupUpdates() {
   navigator.serviceWorker.addEventListener('controllerchange', async () => {
     if (!hadController) { hadController = true; return; }       // first install, nothing to refresh
     if (reloading) return; reloading = true;
-    if (!E.nb) { location.reload(); return; }
+    if (!E.nb && !uiBusy()) { location.reload(); return; }      // never reload over something you're typing or an open window
     await flush();
     const b = document.createElement('div'); b.className = 'update-bar';
     b.innerHTML = `<span>✨ A new version of ${esc(S.appName)} is ready</span><button class="btn primary">Update now</button>`;
-    b.querySelector('button').onclick = async () => { await flush(); await saveNb(); location.reload(); };
+    b.querySelector('button').onclick = guard(async () => { document.activeElement?.blur?.(); await flush(); await saveNb(); location.reload(); });
     document.body.appendChild(b);
   });
 }
+// typing in a box, or with a window open?
+const isTyping = () => { const a = document.activeElement; return !!a && (a.isContentEditable || (/^(INPUT|TEXTAREA)$/.test(a.tagName) && !/^(checkbox|radio|range|color|button)$/.test(a.type))); };
+const uiBusy = () => !!document.querySelector('.modal-back, .nviewer') || (isTyping() && !!(document.activeElement.value ?? document.activeElement.textContent));
 async function checkForUpdate() {
   if (!swReg) return toast('Updates work once the app is installed from its web address');
   if (!navigator.onLine) return toast('You’re offline. Connect to check for updates.');
@@ -131,7 +134,7 @@ function loadScript(src) {
 function pickFiles(accept, multiple = false) {
   return new Promise(res => {
     const i = document.createElement('input'); i.type = 'file'; i.accept = accept; i.multiple = multiple;
-    i.onchange = () => res([...i.files]); i.click();
+    i.onchange = () => res([...i.files]); i.oncancel = () => res([]); i.click();
   });
 }
 const pickFile = async accept => (await pickFiles(accept))[0] || null;
@@ -214,7 +217,14 @@ function loadImg(key) {
   }).finally(() => imgLoading.delete(key)));
   return imgLoading.get(key);
 }
-const preloadPage = p => Promise.all(pageBlobKeys(p).map(loadImg));
+// a page's pictures stay in memory until the page they were loaded for has been drawn
+const imgPins = new Map();
+async function preloadPage(p) {
+  const keys = pageBlobKeys(p); if (!keys.length) return [];
+  for (const k of keys) imgPins.set(k, (imgPins.get(k) || 0) + 1);
+  try { return await Promise.all(keys.map(loadImg)); }
+  finally { setTimeout(() => { for (const k of keys) { const n = imgPins.get(k) - 1; n > 0 ? imgPins.set(k, n) : imgPins.delete(k); } trimImgCache(); }); }
+}
 // about 96 MB of decoded pictures at most (a full PDF page is ~15 MB); pictures on the pages you can see always stay
 const IMG_BUDGET = 24e6;
 function trimImgCache() {
@@ -224,7 +234,7 @@ function trimImgCache() {
   const keep = new Set(); for (const id of E.visible) { const p = E.byId.get(id); if (p) pageBlobKeys(p).forEach(k => keep.add(k)); }
   for (const [k, v] of [...imgCache]) {
     if ((total <= IMG_BUDGET && imgCache.size <= 24) || imgCache.size <= 2) break;
-    if (keep.has(k)) continue;
+    if (keep.has(k) || imgPins.has(k)) continue;
     total -= px(v); v.close?.(); imgCache.delete(k);
   }
 }
@@ -415,7 +425,9 @@ function openModal(html, cls = '') {
   const back = document.createElement('div'); back.className = 'modal-back';
   back.innerHTML = `<div class="modal ${cls}" role="dialog">${html}</div>`;
   const m = { el: back.firstElementChild, onClose: null, close() { if (!back.isConnected) return; back.remove(); m.onClose?.(); } };
-  back.addEventListener('click', e => { if (e.target === back || e.target.closest('[data-close]')) m.close(); });
+  let downOn = null;                                             // selecting text and letting go outside the window doesn't close it
+  back.addEventListener('pointerdown', e => { downOn = e.target; });
+  back.addEventListener('click', e => { if ((e.target === back && (!downOn || downOn === back)) || e.target.closest('[data-close]')) m.close(); });
   document.body.appendChild(back); return m;
 }
 function promptText(title, value = '', placeholder = '') {
@@ -531,10 +543,15 @@ function renderLibContent() {
   const box = $('#libContent'); box.innerHTML = html; loadCovers(box);
   if (LIB.view === 'folder') renderSubjectSaved(LIB.folderId);
 }
+const savedCache = new Map();
 async function renderSubjectSaved(folderId) {
   const ids = subtreeIds(folderId), nbs = NBS.filter(n => ids.has(n.folderId));
   const items = [];
-  for (const nb of nbs) items.push(...await collectItems(nb, await db.pagesOf(nb.id)));
+  for (const nb of nbs) {                                         // only re-read notebooks that changed since last time
+    const sig = JSON.stringify([nb.updated, nb.title, nb.pages, nb.sections, nb.items]); let c = savedCache.get(nb.id);
+    if (c?.sig !== sig) { c = { sig, items: await collectItems(nb, await db.pagesOf(nb.id)) }; savedCache.set(nb.id, c); }
+    items.push(...c.items);
+  }
   const box = $('#subjectSaved'); if (!box || LIB.folderId !== folderId) return;
   if (!items.length) return;
   items.sort((a, b) => (b.created || 0) - (a.created || 0));
@@ -722,24 +739,35 @@ async function orderedPages(nb) {
   const map = new Map((await db.pagesOf(nb.id)).map(p => [p.id, normPage(p)]));
   return nb.pages.map(id => map.get(id)).filter(Boolean);
 }
+const nbBlobKeys = n => [n.thumbKey, n.cover?.imgKey, ...(n.recordings || []).map(r => r.key)].filter(Boolean);
 async function deleteNotebook(nb) {
-  for (const p of await db.pagesOf(nb.id)) { await db.del('pages', p.id); for (const k of pageBlobKeys(p)) await db.del('blobs', k); }
-  for (const k of [nb.thumbKey, nb.cover?.imgKey]) if (k) await db.del('blobs', k);
-  await db.del('notebooks', nb.id);
+  // copies made by older versions can still share a cover or recording with the original: keep those files
+  const shared = new Set((await db.all('notebooks')).filter(n => n.id !== nb.id).flatMap(nbBlobKeys));
+  for (const p of await db.pagesOf(nb.id)) { gonePages.add(p.id); await db.del('pages', p.id); for (const k of pageBlobKeys(p)) await db.del('blobs', k); }
+  for (const k of nbBlobKeys(nb)) if (!shared.has(k)) await db.del('blobs', k);
+  await db.del('notebooks', nb.id); savedCache.delete(nb.id);
 }
 async function duplicateNotebook(nb) {
   showProgress('Duplicating…');
   const copy = { ...structuredClone(nb), id: uid(), title: nb.title + ' copy', created: Date.now(), updated: Date.now(), pages: [] };
-  const idMap = {}, pages = await orderedPages(nb);
+  const pages = await orderedPages(nb), idMap = {}, itemMap = {};
+  for (const p of pages) idMap[p.id] = uid(); for (const it of nb.items || []) itemMap[it.id] = uid();
   for (const [i, p] of pages.entries()) {
     setProgress(`Page ${i + 1} of ${pages.length}`, i / pages.length);
-    const np = { ...structuredClone(p), id: uid(), notebookId: copy.id };
+    const np = { ...structuredClone(p), id: idMap[p.id], notebookId: copy.id };
+    for (const o of [...np.strokes, ...np.images, ...np.texts, ...np.tables]) if (o.g) { if (itemMap[o.g]) o.g = itemMap[o.g]; else delete o.g; }
+    for (const l of np.links) if (l.to?.nb === nb.id) l.to = { ...l.to, nb: copy.id, page: idMap[l.to.page] || l.to.page };   // links inside the notebook stay inside the copy
     if (p.bgKey) np.bgKey = await copyBlob(p.bgKey, 'bg_');
     for (const im of np.images) im.key = await copyBlob(im.key);
-    idMap[p.id] = np.id; copy.pages.push(np.id); await db.put('pages', np);
+    copy.pages.push(np.id); await db.put('pages', np);
   }
   copy.sections = (copy.sections || []).map(s => ({ ...s, id: uid(), pageId: idMap[s.pageId] })).filter(s => s.pageId);
-  copy.items = (copy.items || []).map(s => ({ ...s, id: uid(), pageId: idMap[s.pageId] })).filter(s => s.pageId);
+  copy.items = (copy.items || []).map(s => ({ ...s, id: itemMap[s.id], pageId: idMap[s.pageId] })).filter(s => s.pageId);
+  // the copy gets its own cover and recordings, so deleting one notebook never empties the other
+  delete copy.thumbKey; const th = nb.thumbKey && await db.get('blobs', nb.thumbKey);
+  if (th) { copy.thumbKey = 'thumb_' + copy.id; await db.put('blobs', th, copy.thumbKey); }
+  if (copy.cover?.imgKey) copy.cover.imgKey = await copyBlob(copy.cover.imgKey, 'cover_');
+  for (const r of copy.recordings || []) r.key = await copyBlob(r.key, 'aud_') || r.key;
   copy.coverKey = null; const first = await db.get('pages', copy.pages[0]); copy.coverKey = first?.bgKey || null;
   await db.put('notebooks', copy); closeProgress(); toast('Duplicated');
 }
@@ -801,7 +829,7 @@ async function openNotebook(id, goto) {
   if (lost.length) { E.pages.push(...lost); setTimeout(() => toast(`Recovered ${lost.length} page${lost.length > 1 ? 's' : ''} at the end of this notebook`, 3500), 600); }
   if (!E.pages.length) { const p = newPage(nb); E.pages.push(p); await db.put('pages', p); }
   nb.pages = E.pages.map(p => p.id);
-  E.byId = new Map(E.pages.map(p => [p.id, p]));
+  E.byId = new Map(E.pages.map(p => [p.id, p])); for (const p of E.pages) gonePages.delete(p.id);      // (restored from a backup, or brought back by sync)
   E.undo = []; E.redo = []; E.sel = null; E.zoom = 1; E.lastIdx = -1;
   $('#library').hidden = true; $('#editor').hidden = false; document.body.classList.remove('drawer-open');
   $('#nbTitle').textContent = nb.title;
@@ -812,13 +840,18 @@ async function openNotebook(id, goto) {
   if (gi >= 0 && goto.box?.length === 4) goToBox(E.pages[gi], goto.box);
   updateInd(); if (S.sideOpen) renderEdSide();
 }
+let leaving = false;
 async function leaveNotebook() {
-  if (!E.nb) return;
+  if (!E.nb || leaving) return;
+  leaving = true; try { await closeNotebook(); } finally { leaving = false; }
+}
+async function closeNotebook() {
   clearSelection(); hidePasteMenu(); closePopover(); document.activeElement?.blur?.();
   await globalThis.onLeaveNb?.();
   E.nb.lastPage = currentIndex();
   await flush();
   try { await makeThumb(E.nb, E.pages); } catch (e) { console.warn(e); }
+  if (dirty.size) await flush();
   await saveNb();
   io?.disconnect(); sideIO?.disconnect(); pagesEl.innerHTML = ''; E.els.clear(); E.visible.clear(); clearImgCache();
   // free memory the library doesn't need: big drawing layers, this notebook's pages and undo steps
@@ -834,11 +867,16 @@ let dirtySince = 0, lastInkAt = 0;
 const inkBusy = (ms = 1200) => !!active || performance.now() - lastInkAt < ms;
 globalThis.inkBusy = inkBusy;
 function markDirty(p) { p.rev = (p.rev || 0) + 1; if (!dirty.size) dirtySince = performance.now(); dirty.add(p); clearTimeout(saveT); saveT = setTimeout(idleFlush, 700); if (S.sideOpen) queueThumb(p); }
-function idleFlush() { if (dirty.size && inkBusy() && performance.now() - dirtySince < 10000) { saveT = setTimeout(idleFlush, 400); return; } flush(); }
+function idleFlush() { if (dirty.size && inkBusy() && performance.now() - dirtySince < 10000) { saveT = setTimeout(idleFlush, 400); return; } flush().catch(console.warn); }
+const gonePages = new Set();                                   // deleted pages: a save that was already on its way must not bring them back
 async function flush() {
-  clearTimeout(saveT); const list = [...dirty]; dirty.clear();
-  for (const p of list) await db.put('pages', p);
-  if (E.nb && list.length) { E.nb.updated = Date.now(); await db.put('notebooks', E.nb); }
+  clearTimeout(saveT); const list = [...dirty], nb = E.nb; dirty.clear(); let err = null;
+  for (const p of list) {
+    if (gonePages.has(p.id)) continue;
+    try { await db.put('pages', p); } catch (e) { err = e; dirty.add(p); }     // not saved: keep it on the list and try again
+  }
+  if (nb && list.length) { nb.updated = Date.now(); if (nb === E.nb) lastNbSaved = JSON.stringify(nb); await db.put('notebooks', nb); }
+  if (err) { saveT = setTimeout(idleFlush, 5000); toast('⚠️ Couldn’t save your last changes. Your device may be out of storage. Trying again…', 5000); throw err; }
 }
 
 function buildPages() {
@@ -983,7 +1021,8 @@ function runPaintQ() {
 function refreshPage(p) { const el = E.els.get(p.id); if (!el) return; renderTexts(p, el); if (E.visible.has(p.id)) paint(p); }
 function currentIndex() {
   const mid = scroller.scrollTop + scroller.clientHeight * 0.4; let best = 0;
-  E.pages.forEach((p, i) => { const el = E.els.get(p.id); if (el && el.offsetTop <= mid) best = i; });
+  let lo = 0, hi = E.pages.length - 1;                           // pages are in order, so halve the list instead of measuring every page
+  while (lo <= hi) { const m = (lo + hi) >> 1, el = E.els.get(E.pages[m].id); if (!el || el.offsetTop <= mid) { best = m; lo = m + 1; } else hi = m - 1; }
   return best;
 }
 function scrollToPage(i, smooth) {
@@ -1174,16 +1213,17 @@ function selScreenRect() {
 // ---------- Undo ----------
 const snap = p => ({ strokes: p.strokes.slice(), texts: p.texts.map(t => ({ ...t })), images: p.images.slice(), tables: (p.tables || []).map(t => structuredClone(t)), links: (p.links || []).map(l => ({ ...l })), geo: { w: p.w, h: p.h, bgX: p.bgX, bgY: p.bgY, bgW: p.bgW, bgH: p.bgH } });
 function pushUndo(p, before) {
-  E.undo.push({ id: p.id, before, after: snap(p) }); if (E.undo.length > 300) E.undo.shift();
+  E.undo.push({ id: p.id, before }); if (E.undo.length > 300) E.undo.shift();      // “after” is noted when you undo (half the memory, and nothing done since is lost)
   E.redo = []; markDirty(p); updateUndoBtns();
 }
 function applyHist(from, to, key) {
   clearSelection(); const u = from.pop(); if (!u) return;
   if (u.group) {
-    for (const g of u.group) { const p = E.byId.get(g.id); if (!p) continue; const v = g[key]; p.strokes = v.strokes.slice(); p.texts = v.texts.map(t => ({ ...t })); p.images = v.images.slice(); p.tables = (v.tables || []).map(t => structuredClone(t)); p.links = (v.links || []).map(l => ({ ...l })); refreshPage(p); markDirty(p); }
+    for (const g of u.group) { const p = E.byId.get(g.id); if (!p) continue; if (key === 'before') g.after = snap(p); const v = g[key]; p.strokes = v.strokes.slice(); p.texts = v.texts.map(t => ({ ...t })); p.images = v.images.slice(); p.tables = (v.tables || []).map(t => structuredClone(t)); p.links = (v.links || []).map(l => ({ ...l })); refreshPage(p); markDirty(p); }
     to.push(u); updateUndoBtns(); return;
   }
   const p = E.byId.get(u.id); if (!p) return applyHist(from, to, key);
+  if (key === 'before') u.after = snap(p);
   p.strokes = u[key].strokes.slice(); p.texts = u[key].texts.map(t => ({ ...t })); p.images = u[key].images.slice();
   if (u[key].tables) p.tables = u[key].tables.map(t => structuredClone(t));
   if (u[key].links) p.links = u[key].links.map(l => ({ ...l }));
@@ -1493,7 +1533,7 @@ function eraseAt(a, x, y) {
 async function clearPage() {
   const p = E.pages[currentIndex()];
   if (!await confirmBox(`Clear everything on page ${currentIndex() + 1}? You can undo this.`, 'Clear page')) return;
-  const before = snap(p); p.strokes = []; p.texts = []; p.images = []; pushUndo(p, before); refreshPage(p);
+  const before = snap(p); p.strokes = []; p.texts = []; p.images = []; p.tables = []; p.links = []; pushUndo(p, before); refreshPage(p);
 }
 
 // ---------- Live overlay ----------
@@ -1723,7 +1763,7 @@ function moveSelToPage(tp, dx, dy) {
   sp.texts = sp.texts.filter(s => !sel.texts.has(s)); sp.tables = sp.tables.filter(s => !sel.tables.has(s)); sp.links = (sp.links || []).filter(l => !inBox(l));
   tp.strokes.push(...strokes); tp.images.push(...images); tp.texts.push(...texts); (tp.tables ||= []).push(...tables); (tp.links ||= []).push(...links);
   followSaved(sp, b, tx, ty, tp);
-  E.undo.push({ group: [{ id: sp.id, before: bs, after: snap(sp) }, { id: tp.id, before: bt, after: snap(tp) }] }); if (E.undo.length > 300) E.undo.shift();
+  E.undo.push({ group: [{ id: sp.id, before: bs }, { id: tp.id, before: bt }] }); if (E.undo.length > 300) E.undo.shift();
   E.redo = []; markDirty(sp); markDirty(tp); updateUndoBtns();
   refreshPage(sp); refreshPage(tp);
   setSelection(tp, new Set(strokes), new Set(images), new Set(texts), new Set(tables));
@@ -1776,12 +1816,14 @@ function copySel() {
 }
 async function pasteClip(p, pt) {
   const c = E.clip; if (!c) return;
-  const dx = pt.x - c.box[0], dy = pt.y - c.box[1], before = snap(p);
+  const dx = pt.x - c.box[0], dy = pt.y - c.box[1];
   const strokes = c.strokes.map(st => ({ ...st, p: shiftPts(st.p, dx, dy) }));
   const images = [];
   for (const im of c.images) { const key = await copyBlob(im.key); if (key) images.push({ ...im, id: uid(), key, x: im.x + dx, y: im.y + dy }); }
   const texts = c.texts.map(t => ({ ...t, id: uid(), x: t.x + dx, y: t.y + dy }));
   const tables = (c.tables || []).map(t => ({ ...structuredClone(t), id: uid(), x: Math.round(t.x + dx), y: Math.round(t.y + dy) }));
+  if (E.byId.get(p.id) !== p) return;                          // the notebook was closed while the pictures were copied
+  const before = snap(p);
   p.strokes.push(...strokes); p.images.push(...images); p.texts.push(...texts); p.tables.push(...tables);
   pushUndo(p, before); refreshPage(p);
   if (E.tool !== 'lasso') setTool('lasso');
@@ -2040,7 +2082,7 @@ function onGrowDown(e) {
 async function prepImage(file, max = 1800) {
   let bm;
   try { bm = await createImageBitmap(file); }
-  catch { bm = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('That image format isn’t supported.')); i.src = URL.createObjectURL(file); }); }
+  catch { bm = await new Promise((res, rej) => { const i = new Image(); const u = URL.createObjectURL(file); setTimeout(() => URL.revokeObjectURL(u), 60000); i.onload = () => res(i); i.onerror = () => rej(new Error('That image format isn’t supported.')); i.src = u; }); }
   const k = Math.min(1, max / Math.max(bm.width, bm.height)), w = Math.round(bm.width * k), h = Math.round(bm.height * k);
   const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(bm, 0, 0, w, h);
   const png = file.type === 'image/png' || file.type === 'image/gif';
@@ -2058,16 +2100,17 @@ async function insertImages(files, target) {
     cx = clamp((sr.left + sr.width / 2 - er.left) / er.width * p.w, 0, p.w);
     cy = clamp((sr.top + sr.height / 2 - er.top) / er.height * p.h, 0, p.h);
   }
-  const before = snap(p), added = new Set(); let off = 0;
+  const added = new Set(); let off = 0;
   for (const f of files) {
     const { blob, w, h } = await prepImage(f), key = 'img_' + uid();
     await db.put('blobs', blob, key);
     let iw = Math.min(p.w * 0.6, Math.max(120, w / 1.5)), ih = iw * h / w;
     if (ih > p.h * 0.6) { ih = p.h * 0.6; iw = ih * w / h; }
     const im = { id: uid(), key, x: clamp(cx - iw / 2 + off, 0, Math.max(0, p.w - iw)), y: clamp(cy - ih / 2 + off, 0, Math.max(0, p.h - ih)), w: iw, h: ih };
-    p.images.push(im); added.add(im); off += 30;
+    added.add(im); off += 30;
   }
-  hideToast(); pushUndo(p, before); refreshPage(p);
+  hideToast(); if (E.byId.get(p.id) !== p) return;
+  const before = snap(p); p.images.push(...added); pushUndo(p, before); refreshPage(p);
   setTool('lasso'); setSelection(p, new Set(), added);
   toast('Drag to move · corner dot to resize', 1800);
 }
@@ -2098,7 +2141,7 @@ async function deletePages(a, b) {
   E.nb.sections = E.nb.sections.filter(s => !goneIds.has(s.pageId) || (b - a === 1 && nextId && (s.pageId = nextId)));
   E.nb.items = E.nb.items.filter(it => !goneIds.has(it.pageId));
   for (const p of gone) {
-    E.byId.delete(p.id); dirty.delete(p);
+    E.byId.delete(p.id); dirty.delete(p); gonePages.add(p.id);
     await db.del('pages', p.id); for (const k of pageBlobKeys(p)) await db.del('blobs', k);
   }
   E.undo = E.undo.filter(u => !goneIds.has(u.id)); E.redo = E.redo.filter(u => !goneIds.has(u.id)); updateUndoBtns();
@@ -2420,14 +2463,14 @@ async function boot() {
   $('#libMain').addEventListener('dragover', e => e.preventDefault());
   $('#libMain').addEventListener('drop', guard(async e => { e.preventDefault(); const files = [...e.dataTransfer.files]; if (files.length) await importFiles(files, curFolder()); }));
   document.addEventListener('paste', guard(async e => {
-    if (!E.nb || e.target.closest?.('[contenteditable], input, textarea')) return;
+    if (!E.nb || e.target.closest?.('[contenteditable], input, textarea') || document.querySelector('.modal-back')) return;
     const files = [...(e.clipboardData?.files || [])].filter(f => f.type.startsWith('image/'));
     if (files.length) { e.preventDefault(); await insertImages(files); }
     else if (E.clip) { e.preventDefault(); const p = E.pages[currentIndex()]; await pasteClip(p, { x: E.clip.box[0] + 24, y: E.clip.box[1] + 24 }); }
   }));
 
   document.addEventListener('keydown', e => {
-    if (!E.nb || e.target.closest?.('[contenteditable], input, textarea, select')) return;
+    if (!E.nb || e.target.closest?.('[contenteditable], input, textarea, select') || document.querySelector('.modal-back')) return;   // shortcuts don't act on the page behind a window
     const mod = e.metaKey || e.ctrlKey, k = e.key.toLowerCase();
     if (mod && k === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
     if (mod && k === 'y') { e.preventDefault(); redo(); return; }
@@ -2443,8 +2486,8 @@ async function boot() {
     if (k === 'escape') { clearSelection(); closePopover(); }
     if ((e.key === 'Delete' || e.key === 'Backspace') && E.sel) selAction('del');
   });
-  document.addEventListener('visibilitychange', () => { if (document.hidden && E.nb) { E.nb.lastPage = currentIndex(); flush(); saveNb(); } });
-  addEventListener('pagehide', () => flush());
+  document.addEventListener('visibilitychange', () => { if (document.hidden && E.nb) { E.nb.lastPage = currentIndex(); flush().catch(console.warn); saveNb().catch(console.warn); } });
+  addEventListener('pagehide', () => flush().catch(console.warn));
 
   navigator.storage?.persist?.();
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1')) setupUpdates();

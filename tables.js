@@ -391,6 +391,7 @@ async function tableGraph(p, t) {
     const tb = tableBox(p, t), W = Math.round(Math.min(560, p.w - 40)), H = Math.round(W * 540 / 900);
     let x = tb[2] + 30, y = tb[1];
     if (x + W > p.w - 10) { x = clamp(tb[0], 20, Math.max(20, p.w - W - 20)); y = tb[3] + 24; }
+    if (E.byId.get(p.id) !== p) return m.close();
     const before = snap(p);
     if (y + H + 30 > p.h) { if (p.bgKey) { p.bgW ||= p.w; p.bgH ||= p.h; } p.h = Math.ceil((y + H + 60) / 10) * 10; layout(); }
     const im = { id: uid(), key, x: Math.round(x), y: Math.round(y), w: W, h: H };

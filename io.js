@@ -280,15 +280,19 @@ async function converterFlow() {
 const blobToDataURL = b => new Promise(r => { const f = new FileReader(); f.onload = () => r(f.result); f.readAsDataURL(b); });
 async function exportBackup() {
   showProgress('Creating backup…'); await flush();
-  const keys = (await db.keys('blobs')).filter(k => !String(k).startsWith('sync:')), blobs = {};   // sync bookkeeping belongs to this device only
+  const keys = (await db.keys('blobs')).filter(k => !String(k).startsWith('sync:')), parts = [];   // sync bookkeeping belongs to this device only
+  // built piece by piece, so a library full of PDFs and recordings doesn't need one gigantic text in memory
+  parts.push(`{"app":"inkbook","version":2,"date":${Date.now()},"folders":${JSON.stringify(await db.all('folders'))},"notebooks":${JSON.stringify(await db.all('notebooks'))},"pages":[`);
+  for (const [i, k] of (await db.keys('pages')).entries()) parts.push(new Blob([(i ? ',' : '') + JSON.stringify(await db.get('pages', k))]));
+  parts.push('],"blobs":{');
   for (const [i, k] of keys.entries()) {
     setProgress(`Packing file ${i + 1} of ${keys.length}`, i / keys.length);
     const v = await db.get('blobs', k);
-    blobs[k] = v instanceof Blob ? await blobToDataURL(v) : { json: v };      // planner, stickers, layouts are data, not files
+    parts.push(new Blob([(i ? ',' : '') + JSON.stringify(String(k)) + ':' + JSON.stringify(v instanceof Blob ? await blobToDataURL(v) : { json: v })]));      // planner, stickers, layouts are data, not files
   }
-  const data = { app: 'inkbook', version: 2, date: Date.now(), folders: await db.all('folders'), notebooks: await db.all('notebooks'), pages: await db.all('pages'), blobs };
+  parts.push('}}');
   closeProgress();
-  readyToShare(new Blob([JSON.stringify(data)], { type: 'application/json' }), `inkbook-backup-${new Date().toISOString().slice(0, 10)}.json`);
+  readyToShare(new Blob(parts, { type: 'application/json' }), `inkbook-backup-${new Date().toISOString().slice(0, 10)}.json`);
 }
 async function importBackup(file) {
   const f = file || await pickFile('.json,application/json'); if (!f) return;

@@ -293,6 +293,17 @@ function editCommit() {
   }
 }
 
+// a button (add a row, delete the box…) in the middle of an edit: what you typed first is its own step, then the button's
+{
+  const _pu = pushUndo;
+  pushUndo = function (p, before) {
+    const x = editPend.get(p.id);
+    if (x) { editPend.delete(p.id); if (x.before !== before && editSig(before) !== x.sig) _pu(p, x.before); }
+    _pu(p, before);
+    if (x) editPend.set(p.id, { p, before: snap(p), sig: editSig(p) });
+  };
+}
+
 function bootEdit() {
   pagesEl.addEventListener('pointerdown', editStart, true);
   pagesEl.addEventListener('focusin', editStart, true);

@@ -46,6 +46,7 @@ async function renderBoard(box) {
   const subjIds = [...new Set(all.map(noteSubj).filter(Boolean))];
   if (boardFilter && !subjIds.includes(boardFilter)) boardFilter = '';
   const shown = all.filter(n => !boardFilter || noteSubj(n) === boardFilter);
+  const old = $('[data-bnew]', box), kept = old?.value || '', had = !!old && document.activeElement === old;   // redrawing never loses what you're writing
   box.innerHTML = `<div class="board">
     <div class="bn-add"><span class="cmp-ic">${icon('plus')}</span><input type="text" data-bnew placeholder="Write a note…" enterkeyhint="done" autocomplete="off">
       <button class="icon-btn" data-bphoto title="New note from a photo">${icon('image')}</button></div>
@@ -54,10 +55,10 @@ async function renderBoard(box) {
       : `<div class="rem-empty">${icon('board')}<b>${boardFilter ? 'No notes for this subject' : 'Nothing on your board yet'}</b><span>Things to remember with no date: what's on the final, a photo of the timetable, ideas, things to do later.</span></div>`}
   </div>`;
   fillNoteImages(box);
-  const inp = $('[data-bnew]', box);
+  const inp = $('[data-bnew]', box); if (kept) inp.value = kept; if (had) inp.focus();
   inp.addEventListener('keydown', guard(async e => {
     e.stopPropagation(); if (e.key !== 'Enter') return; e.preventDefault();
-    const text = inp.value.trim(); if (!text) return;
+    const text = inp.value.trim(); if (!text) return; inp.value = '';
     await loadPlan(); notesOf().push(setNoteSubj({ id: uid(), text, created: Date.now(), updated: Date.now() }, boardFilter || folderInText(text)?.id || ''));
     await savePlan(); await renderBoard(box); $('[data-bnew]', box)?.focus(); toast('📌 Added to your board', 1100);
   }));

@@ -121,8 +121,9 @@ async function insertAnswerPicture(p, box, canvas, W) {
   const H = Math.round(W * canvas.height / canvas.width); canvas.width = canvas.height = 0;
   let x = box[2] + 28, y = box[1];
   if (x + W > p.w - 10) { x = clamp(box[0], 20, Math.max(20, p.w - W - 20)); y = box[3] + 20; }
+  const before = snap(p);
   if (y + H + 30 > p.h) { if (p.bgKey) { p.bgW ||= p.w; p.bgH ||= p.h; } p.h = Math.ceil((y + H + 60) / 10) * 10; layout(); }
-  const before = snap(p), im = { id: uid(), key, x: Math.round(x), y: Math.round(y), w: W, h: H };
+  const im = { id: uid(), key, x: Math.round(x), y: Math.round(y), w: W, h: H };
   p.images.push(im); pushUndo(p, before); refreshPage(p);
   if (E.tool !== 'lasso') setTool('lasso');
   setSelection(p, new Set(), new Set([im]));

@@ -1,5 +1,5 @@
 /* Offline support: caches the app + libraries so it works with no internet. */
-const VERSION = 'inkbook-v43';
+const VERSION = 'inkbook-v44', LIBCACHE = 'inkbook-libs-1';      // the libraries have fixed versions, so they stay when the app updates
 const CORE = ['./', './index.html', './styles.css', './app.js', './features.js', './extras.js', './organize.js', './typeset.js', './tables.js', './plus.js', './reminders.js', './declick.js', './sync.js', './history.js', './phone.js', './edit.js', './board.js', './io.js', './manifest.json',
   './icon-192.png', './icon-512.png', './apple-touch-icon.png'];
 const LIBS = [
@@ -16,35 +16,52 @@ const LIBS = [
   'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/worker.min.js',
 ];
 
+const CDN = new Set(['cdnjs.cloudflare.com', 'cdn.jsdelivr.net']);
+
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(async c => {
+  e.waitUntil((async () => {
+    const c = await caches.open(VERSION), libs = await caches.open(LIBCACHE);
     await c.addAll(CORE.map(u => new Request(u, { cache: 'reload' })));
-    await Promise.all(LIBS.map(u => c.add(new Request(u, { mode: 'cors' })).catch(() => {})));
-  }).then(() => self.skipWaiting()));
+    await Promise.all(LIBS.map(async u => {
+      if (await libs.match(u)) return;
+      const old = await caches.match(u);                           // already downloaded by an earlier version: move it over
+      if (old) await libs.put(u, old); else await libs.add(new Request(u, { mode: 'cors' })).catch(() => {});
+    }));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys()
-    .then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k))))
-    .then(() => self.clients.claim()));
+  e.waitUntil((async () => {
+    const libs = await caches.open(LIBCACHE);
+    for (const k of await caches.keys()) {
+      if (k === VERSION || k === LIBCACHE || !k.startsWith('inkbook-')) continue;
+      const old = await caches.open(k);                            // keep fonts and the handwriting reader you already downloaded
+      for (const r of await old.keys()) if (CDN.has(new URL(r.url).hostname) && !(await libs.match(r))) { const res = await old.match(r); if (res) await libs.put(r, res).catch(() => {}); }
+      await caches.delete(k);
+    }
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener('fetch', e => {
-  const req = e.request;
-  if (req.method !== 'GET') return;
-  const host = new URL(req.url).hostname;
-  if (host === 'api.github.com' || host.endsWith('githubusercontent.com')) return;   // live data: never cache (calendar sync)
-  e.respondWith((async () => {
-    const cache = await caches.open(VERSION);
-    const hit = await cache.match(req, { ignoreSearch: true }) ||
-      (req.mode === 'navigate' ? await cache.match('./index.html') : null);
-    const net = fetch(req).then(res => {
-      if (res && (res.ok || res.type === 'opaque')) cache.put(req, res.clone());
+  const req = e.request; if (req.method !== 'GET') return;
+  const url = new URL(req.url);
+  if (url.origin === self.location.origin) {
+    // the app's own files: all from one version, so an update never mixes old and new files
+    e.respondWith((async () => {
+      const cache = await caches.open(VERSION);
+      const hit = await cache.match(req, { ignoreSearch: true }) || (req.mode === 'navigate' ? await cache.match('./index.html') : null);
+      return hit || fetch(req).catch(() => new Response('Offline', { status: 503 }));
+    })());
+  } else if (CDN.has(url.hostname)) {
+    e.respondWith((async () => {
+      const cache = await caches.open(LIBCACHE), hit = await cache.match(req); if (hit) return hit;
+      const res = await fetch(req).catch(() => null); if (!res) return new Response('Offline', { status: 503 });
+      if (res.ok || res.type === 'opaque') e.waitUntil(cache.put(req, res.clone()).catch(() => {}));
       return res;
-    }).catch(() => null);
-    if (hit) { e.waitUntil(net); return hit; }       // instant + offline, update in background
-    return (await net) || new Response('Offline', { status: 503 });
-  })());
+    })());
+  }                                                                // anything else (GitHub, Claude) is live data: never cached
 });
 
 // Tapping a reminder notification opens Inkbook on the Reminders panel

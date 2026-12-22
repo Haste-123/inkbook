@@ -12,6 +12,11 @@ const HIST_MS = 60 * 60e3, HIST_GAP = 2 * 60e3, HK = id => 'sync:hist:' + id;   
   const put0 = db.put;
   db.put = async (n, v, k) => { if (n === 'pages' && v?.id) await keepLocalVersion(v).catch(() => { }); return put0(n, v, k); };
 }
+// every 2 minutes for the last 10 minutes, then about every 8: the whole hour in at most ~12 copies
+function thinHist(h, now) {
+  const seen = new Set();                                       // fixed 8-minute slots, so a kept version stays kept
+  return h.filter(x => { if (now - x.t < 10 * 60e3) return true; const s = Math.floor(x.t / (8 * 60e3)); if (seen.has(s)) return false; seen.add(s); return true; });
+}
 const histLast = new Map();
 async function keepLocalVersion(next) {
   const now = Date.now();
@@ -20,7 +25,7 @@ async function keepLocalVersion(next) {
   if (h.length && now - h[h.length - 1].t < HIST_GAP) { histLast.set(next.id, h[h.length - 1].t); return; }
   const old = await db.get('pages', next.id); if (!old) return;
   if (JSON.stringify(old.strokes) === JSON.stringify(next.strokes) && JSON.stringify(old.texts) === JSON.stringify(next.texts) && old.w === next.w && old.h === next.h && (old.images || []).length === (next.images || []).length && JSON.stringify(old.tables || []) === JSON.stringify(next.tables || [])) return;
-  h.push({ t: now, page: old }); histLast.set(next.id, now); await rawPut('blobs', h.slice(-30), HK(next.id));
+  h.push({ t: now, page: old }); histLast.set(next.id, now); await rawPut('blobs', thinHist(h, now), HK(next.id));
 }
 async function pruneLocalHistory() {
   const now = Date.now();
