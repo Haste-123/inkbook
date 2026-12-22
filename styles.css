@@ -1494,8 +1494,8 @@ body.phone .st-slot.lib .st-chip { padding: 5px 9px; font-size: 12px; }
 body.phone .tabbar { grid-template-columns: repeat(5, 1fr); }
 body.phone[data-lv="syllabus"] .fab, body.phone[data-lv="syllabus"] #search, body.phone[data-lv="syllabus"] #newBtn { display: none; }
 
-/* ---------- v46: Marble Drop, answers from the PC ---------- */
-.pc-wait { display: block; margin-top: 6px; color: var(--muted); font-size: 13px; }
+/* ---------- v46: Marble Drop, answers through GitHub ---------- */
+.ask-wait { display: block; margin-top: 6px; color: var(--muted); font-size: 13px; }
 .mb { position: fixed; inset: 0; z-index: 400; display: flex; flex-direction: column; background: var(--bg); padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); -webkit-user-select: none; user-select: none; }
 .mb-top { display: flex; align-items: center; gap: 10px; padding: 8px 12px; flex-wrap: wrap; }
 .mb-top .seg { flex-wrap: nowrap; }

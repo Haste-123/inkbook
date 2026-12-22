@@ -15,7 +15,7 @@ const fmtDate = t => new Date(t).toLocaleDateString(undefined, { month: 'short',
 const safeName = s => (s || 'notes').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'notes';
 const nextFrame = () => new Promise(r => setTimeout(r));
 
-const APP_VERSION = '46';
+const APP_VERSION = '47';
 const PAGE_W = 1000, A4_H = 1414, ZMIN = 0.25, ZMAX = 4, MAX_PX = 12e6;
 // Keep the installed app up to date: check for a new version whenever the app comes back to the
 // front, and switch to it automatically (or offer a one-tap update while a notebook is open).
@@ -2316,7 +2316,7 @@ function openSettings() {
     <div class="field"><label class="lbl">Ask Claude</label>
       <input type="password" id="sKey" autocomplete="off" spellcheck="false" placeholder="Paste your Claude API key (sk-ant-…)" value="${S.claudeKey ? '••••••••••••' + esc(S.claudeKey.slice(-4)) : ''}">
       <div class="seg" style="margin-top:8px"><button class="chip" id="sKeyTest">Test key</button><button class="chip" id="sKeyDel">Remove key</button></div>
-      <p class="hint">Select a formula or question and tap ✦ Ask Claude. With Sync on, your PC answers using your Claude plan whenever it’s on, and <b>no key is needed</b>. When it’s off, open the question in the Claude app instead. To get answers without the PC, create a key at platform.claude.com → API keys. The Max, Ultra and Team plans include monthly API credits that cover this; otherwise it’s usually a few cents per question. The key stays on this device and is sent only to Anthropic.</p></div>
+      <p class="hint">Select a formula or question and tap ✦ Ask Claude. With Sync on, the answer comes through your private GitHub storage using your Claude plan, and <b>you can leave this empty</b>. To pay per question instead, create a key at platform.claude.com → API keys. The Max, Ultra and Team plans include monthly API credits that cover this; otherwise it’s usually a few cents per question. The key stays on this device and is sent only to Anthropic.</p></div>
     <div class="field"><label class="lbl">New notebooks</label><div class="seg" id="sPaper">${segHtml(TEMPLATES, S.paper)}</div>
       <div class="seg" id="sSize" style="margin-top:8px">${segHtml(PAGE_SIZES.map(s => [s[0], s[1]]), S.pageSize)}</div>
       <div class="seg" id="sPaperColor" style="margin-top:8px">${segHtml(PAPER_COLORS, S.paperColor)}</div></div>

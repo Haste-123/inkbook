@@ -332,7 +332,7 @@ const HELP = [
       <li><b>Text</b>: tap to type. Drag the ⠿ handle to move, × to delete. Choose font and size in the options. With Apple Pencil you can handwrite inside a text box and iPad turns it into typed text (Scribble).</li>
       <li><b>Style</b>: select anything with the lasso, then tap <b>Style</b> to change its color, the thickness of handwriting, or the font, size, bold and italic of text. A text box being typed in has its own <b>Aa</b> button.</li>
       <li><b>Save image</b>: select anything with the lasso, then tap <b>Save image</b> → Share / Save → <b>Save Image</b> to put it in your Photos.</li>
-      <li><b>✦ Ask Claude</b>: select a question or formula. <b>Open in the Claude app</b> sends it to Claude using your subscription; copy the reply and tap <b>Paste the answer</b> to put it on your page. When your PC is on and Sync is set up, tap <b>Ask here</b> and the answer appears inside Inkbook.</li>
+      <li><b>✦ Ask Claude</b>: select a question or formula. <b>Open in the Claude app</b> sends it to Claude using your subscription; copy the reply and tap <b>Paste the answer</b> to put it on your page. With Sync set up, tap <b>Ask here</b> and the answer appears inside Inkbook.</li>
       <li><b>Laser pointer</b> (⋯ menu → Tools): a fading red trail for presenting. Never saved. Tap the pen to leave it.</li>
       <li><b>Image</b>: insert from Photos, the camera or Files. You can also drag images in from Photos in Split View, or paste them.</li>
     </ul>

@@ -709,24 +709,25 @@ function insertAnswerNotes(p, box, raw, question) {
   toast('Answer added as notes. Drag the box to move it all together.', 3200);
   return true;
 }
-// Asking through your own PC: the question waits on a small throwaway branch of the private sync repository,
-// the Inkbook Helper on the PC picks it up, and its answer comes back the same way. Both branches are deleted afterwards.
+// Asking through GitHub: the question goes on a small throwaway branch of the private sync repository, and a job there
+// (.github/workflows/ask-claude.yml) asks Claude with your plan and puts the answer on another. Both are deleted afterwards.
 ICONS.marble = '<circle cx="8" cy="6" r="3"/><path d="M3 12l11 4"/><path d="M14 19l1 2h5l1-2"/>';
-let PC_WAIT = 20000; const PC_MAX = 330000;
-async function pcImage(url) {                                      // big photos are sent as JPEG, so the question leaves quickly
+let ASK_WAIT = 90000; const ASK_MAX = 330000;
+async function askImage(url) {                                      // big photos are sent as JPEG, so the question leaves quickly
   let u = url;
   if (u.length > 700000) { const im = new Image(); im.src = url; await im.decode(); const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0); u = c.toDataURL('image/jpeg', .85); c.width = 0; }
   const i = u.indexOf(','); return { type: u.slice(5, u.indexOf(';')), data: u.slice(i + 1) };
 }
-// Returns { text } or { error } from the PC, or null when the PC is off. alive() turns false when the window is closed.
-async function askPc(turns, image, alive = () => true, onSeen = () => { }) {
+// Returns { text } or { error } from GitHub, or null when no job picked the question up. alive() turns false when the window is closed.
+async function askGit(turns, image, alive = () => true, onSeen = () => { }) {
   const id = uid(), q = '/git/refs/heads/ask/q-' + id, a = '/git/refs/heads/ask/a-' + id, post = (path, o) => gha(path, { method: 'POST', body: JSON.stringify(o) });
   const drop = ref => gha(ref, { method: 'DELETE' }).catch(() => { }), nap = ms => new Promise(r => setTimeout(r, ms));
-  const blob = await post('/git/blobs', { encoding: 'utf-8', content: JSON.stringify({ system: ASK_SYSTEM, turns, image: await pcImage(image) }) });
+  const blob = await post('/git/blobs', { encoding: 'utf-8', content: JSON.stringify({ system: ASK_SYSTEM, turns, image: await askImage(image) }) });
   const tree = await post('/git/trees', { tree: [{ path: 'q.json', mode: '100644', type: 'blob', sha: blob.sha }] });
   const c = await post('/git/commits', { message: 'question', tree: tree.sha, parents: [] });
   if (!alive()) return null;
   await post('/git/refs', { ref: 'refs/heads/ask/q-' + id, sha: c.sha });
+  try { await post('/dispatches', { event_type: 'inkbook-ask', client_payload: { id } }); } catch (e) { drop(q); throw e; }
   const t0 = Date.now(); let seen = false;
   while (alive()) {
     await nap(seen ? 2000 : 1500);
@@ -734,14 +735,14 @@ async function askPc(turns, image, alive = () => true, onSeen = () => { }) {
     try { sha = (await gha('/git/ref/heads/ask/a-' + id)).object.sha; } catch (e) { if (e.status !== 404 && !e.net) { drop(q); throw e; } }   // 404: no answer yet
     if (sha && !seen) { seen = true; onSeen(); }
     if (sha && sha !== c.sha) { const out = JSON.parse(await gha(`/contents/a.json?ref=${sha}`, {}, true)); drop(a); return out; }
-    if (!seen && Date.now() - t0 > PC_WAIT) { await drop(q); return null; }
-    if (Date.now() - t0 > PC_MAX) { drop(a); return { error: 'This is taking too long. Try asking about a smaller part.' }; }
+    if (!seen && Date.now() - t0 > ASK_WAIT) { await drop(q); return null; }
+    if (Date.now() - t0 > ASK_MAX) { drop(a); return { error: 'This is taking too long. Try asking about a smaller part.' }; }
   }
   drop(q); return null;
 }
 async function askClaude(p, box) {
   const dataUrl = await regionImage(p, box), b64 = dataUrl.split(',')[1];
-  const viaPc = !S.claudeKey && !!SY?.on, hasKey = !!S.claudeKey || viaPc;      // your own key, or your PC when sync is on
+  const viaGit = !S.claudeKey && !!SY?.on, hasKey = !!S.claudeKey || viaGit;      // your own key, or your plan through GitHub when sync is on
   const shotFile = new File([await (await fetch(dataUrl)).blob()], 'from-my-notes.png', { type: 'image/png' });
   const m = openModal(`<div class="ask-head"><span class="ask-badge">${icon('sparkle')}Ask Claude</span><button class="icon-btn" data-close>${icon('x')}</button></div>
     <div class="ask-top"><div class="ask-shot"><img src="${dataUrl}" alt="Your selection"></div>
@@ -801,14 +802,14 @@ async function askClaude(p, box) {
       : [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: b64 } }, { type: 'text', text: q }] });
     let A, text = '';
     try {
-      if (viaPc) {
-        const wait = document.createElement('small'); wait.className = 'pc-wait'; wait.textContent = 'Asking your PC…'; out.append(wait);
-        const r = await askPc(history.map(h => ({ role: h.role, text: h.content.filter(c => c.type === 'text').map(c => c.text).join('\n') })), dataUrl, () => m.el.isConnected, () => { wait.textContent = 'Claude is working on it. Usually under a minute.'; });
+      if (viaGit) {
+        const wait = document.createElement('small'); wait.className = 'ask-wait'; wait.textContent = 'Sending your question…'; out.append(wait);
+        const r = await askGit(history.map(h => ({ role: h.role, text: h.content.filter(c => c.type === 'text').map(c => c.text).join('\n') })), dataUrl, () => m.el.isConnected, () => { wait.textContent = 'Claude is working on it. Usually about a minute.'; });
         if (!m.el.isConnected) return;
         out.classList.remove('typing');
         if (!r) {
           history.pop(); out.remove(); busy = false; input.value = q;
-          bubble('note', 'Your PC isn’t answering, so it’s probably off. You can still do it by hand: <button class="chip" data-hand>Open in the Claude app</button>').querySelector('[data-hand]').onclick = () => $('[data-app]', m.el).click();
+          bubble('note', 'GitHub isn’t answering right now. You can still do it by hand: <button class="chip" data-hand>Open in the Claude app</button>').querySelector('[data-hand]').onclick = () => $('[data-app]', m.el).click();
           return;
         }
         if (r.error) throw new Error(r.error);
