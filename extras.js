@@ -157,6 +157,7 @@ async function ocrPage(p) {
   const worker = await getOcr(), rev = p.rev || 0;
   const { data } = await worker.recognize(c); c.width = c.height = 0;
   p.ocr = { rev, words: (data.words || []).filter(w => w.text.trim() && w.confidence > 25).map(w => ({ t: w.text, b: [w.bbox.x0 / s, w.bbox.y0 / s, w.bbox.x1 / s, w.bbox.y1 / s].map(Math.round) })) };
+  while (inkBusy(800)) await new Promise(r => setTimeout(r, 300));     // never save in the middle of your writing
   if (E.byId.get(p.id) !== p || (p.rev || 0) !== rev) return;     // you left the notebook (or wrote on the page) meanwhile: saving this old copy could undo newer work
   await db.put('pages', p);
 }

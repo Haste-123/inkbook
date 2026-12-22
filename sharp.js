@@ -6,7 +6,7 @@
    on screen is drawn again from the PDF itself at full screen sharpness.
    ===================================================================== */
 const PDF_KEEP_MAX = 30e6;                                         // bigger files keep only the pictures (storage and sync)
-const SHARP = { docs: new Map(), tiles: new Map(), miss: new Map(), t: null, task: null, busy: false, again: false };
+const SHARP = { docs: new Map(), tiles: new Map(), miss: new Map(), t: null, task: null, left: null, busy: false, again: false };
 
 function sharpDoc(k) {
   let d = SHARP.docs.get(k); if (d) { SHARP.docs.delete(k); SHARP.docs.set(k, d); return d; }
@@ -43,27 +43,27 @@ function sharpNeed(p) {
 }
 async function sharpRun() {
   if (SHARP.busy) { SHARP.again = true; return; }
-  if (!E.nb || document.hidden) return;
+  if (!E.nb || E.nb === SHARP.left || document.hidden) return;
   for (const id of [...SHARP.tiles.keys()]) if (!E.visible.has(id)) dropTile(id);
   if (inkBusy(600) || pinch?.live) return sharpSoon(400);          // never compete with the pen or a pinch
   const mid = scroller.getBoundingClientRect().top + scroller.clientHeight / 2;
   const next = [...E.visible].map(id => E.byId.get(id)).filter(p => p?.pdf).map(p => { const r = E.els.get(p.id).getBoundingClientRect(); return [Math.max(0, r.top - mid, mid - r.bottom), p]; }).sort((a, b) => a[0] - b[0]);
   let p = null, n = null; for (const [, q] of next) { n = sharpNeed(q); if (n) { p = q; break; } }
   if (!p) return;
-  SHARP.busy = true; const c = document.createElement('canvas'), ref = p.pdf; let ok = false;
+  SHARP.busy = true; const c = document.createElement('canvas'), ref = p.pdf, nb = E.nb, gone = () => E.nb !== nb || SHARP.left === nb; let ok = false;
   try {
-    const pg = await (await sharpDoc(ref.k)).getPage(ref.n), [bx, by, bw] = bgGeo(p), geo = bgGeo(p).join();
+    const pg = await (await sharpDoc(ref.k)).getPage(ref.n), [bx, by, bw] = bgGeo(p), geo = bgGeo(p).join(); if (gone()) return;
     c.width = n.w; c.height = n.h;
     const ctx = c.getContext('2d', { alpha: false }); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, n.w, n.h);
     const w1 = pg.getViewport({ scale: 1 }).width;
     SHARP.task = pg.render({ canvasContext: ctx, viewport: pg.getViewport({ scale: bw * n.s / w1, offsetX: bx * n.s - n.x, offsetY: by * n.s - n.y }) });
     await SHARP.task.promise; SHARP.task = null;
-    if (E.byId.get(p.id) === p && E.visible.has(p.id)) { dropTile(p.id); SHARP.tiles.set(p.id, { k: ref.k, n: ref.n, geo, s: n.s, x: n.x, y: n.y, c }); ok = true; schedulePaint(p); }
+    if (!gone() && E.byId.get(p.id) === p && E.visible.has(p.id)) { dropTile(p.id); SHARP.tiles.set(p.id, { k: ref.k, n: ref.n, geo, s: n.s, x: n.x, y: n.y, c }); ok = true; schedulePaint(p); }
   } catch (e) {
-    if (e?.name !== 'RenderingCancelledException') { console.warn('sharp', e?.message || e); SHARP.miss.set(ref.k, Date.now() + 30000); }   // e.g. the file is still syncing: try again later
+    if (e?.name !== 'RenderingCancelledException' && !gone()) { console.warn('sharp', e?.message || e); SHARP.miss.set(ref.k, Date.now() + 30000); }   // e.g. the file is still syncing: try again later
   } finally {
     SHARP.busy = false; SHARP.task = null; if (!ok) c.width = c.height = 0;
-    if (E.nb) sharpSoon(SHARP.again || !ok ? 300 : 30); SHARP.again = false;       // the next page on screen, if any
+    if (E.nb && E.nb !== SHARP.left) sharpSoon(SHARP.again || !ok ? 300 : 30); SHARP.again = false;       // the next page on screen, if any
   }
 }
 
@@ -124,5 +124,5 @@ function bootSharp() {
   scroller.addEventListener('pointerdown', () => { SHARP.task?.cancel(); }, { capture: true, passive: true });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && E.nb) sharpSoon(); });
   const _leave = globalThis.onLeaveNb;
-  globalThis.onLeaveNb = async (...a) => { const r = await _leave?.(...a); clearTimeout(SHARP.t); SHARP.task?.cancel(); for (const id of [...SHARP.tiles.keys()]) dropTile(id); for (const k of [...SHARP.docs.keys()]) dropDoc(k); return r; };
+  globalThis.onLeaveNb = async (...a) => { const r = await _leave?.(...a); SHARP.left = E.nb; clearTimeout(SHARP.t); SHARP.task?.cancel(); for (const id of [...SHARP.tiles.keys()]) dropTile(id); for (const k of [...SHARP.docs.keys()]) dropDoc(k); return r; };
 }

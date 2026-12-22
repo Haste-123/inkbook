@@ -372,7 +372,7 @@ function moreRoot(box) {
       row('rem', 'bell', 'Reminders', 'Tasks and deadlines') + row('recs', 'mic', 'Recordings', 'Lectures you recorded here') +
       row('split', 'split', REF.nb ? 'Close split view' : 'Split view', 'Another notebook side by side', REF.nb ? 'on' : '') +
       row('calc', 'calc', 'Calculator', '') + row('pencil', 'hand', S.pencilOnly ? 'Pencil only: on' : 'Pencil only: off', 'Fingers scroll instead of drawing', S.pencilOnly ? 'on' : '') +
-      row('laser', 'laser', 'Laser pointer', 'For presenting') + row('wheel', 'settings', 'Customise the wheel', 'The tools you get when you hold a finger on the page') + row('help', 'help', 'Help', '')],
+      row('laser', 'laser', 'Laser pointer', 'For presenting') + row('wheel', 'settings', 'Customise the wheel', 'The tools you get when you hold a finger on the page') + row('help', 'help', 'Help', '') + row('marble', 'marble', 'Marble Drop', 'A little break: a game on this page')],
   };
   let tab = TABS[S.moreTab] ? S.moreTab : 'insert';
   const draw = () => {
@@ -409,6 +409,7 @@ async function moreAction(k, box) {
     find: () => openFind(),
     table: () => insertTableFlow(), stk: () => stickersFlow(), lay: () => layoutsFlow(), recs: () => recordingsFlow(), rem: () => openReminders(),
     split: () => REF.nb ? closeSplit() : openSplit(),
+    marble: async () => { await loadScript('marble.js'); await marbleDrop(p); },
     laser: () => { setTool('laser'); toast('Laser pointer on: tap the pen to go back', 2200); }, help: () => openHelp(),
   }[k];
   if (act) await act();
@@ -708,9 +709,39 @@ function insertAnswerNotes(p, box, raw, question) {
   toast('Answer added as notes. Drag the box to move it all together.', 3200);
   return true;
 }
+// Asking through your own PC: the question waits on a small throwaway branch of the private sync repository,
+// the Inkbook Helper on the PC picks it up, and its answer comes back the same way. Both branches are deleted afterwards.
+ICONS.marble = '<circle cx="8" cy="6" r="3"/><path d="M3 12l11 4"/><path d="M14 19l1 2h5l1-2"/>';
+let PC_WAIT = 20000; const PC_MAX = 330000;
+async function pcImage(url) {                                      // big photos are sent as JPEG, so the question leaves quickly
+  let u = url;
+  if (u.length > 700000) { const im = new Image(); im.src = url; await im.decode(); const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0); u = c.toDataURL('image/jpeg', .85); c.width = 0; }
+  const i = u.indexOf(','); return { type: u.slice(5, u.indexOf(';')), data: u.slice(i + 1) };
+}
+// Returns { text } or { error } from the PC, or null when the PC is off. alive() turns false when the window is closed.
+async function askPc(turns, image, alive = () => true, onSeen = () => { }) {
+  const id = uid(), q = '/git/refs/heads/ask/q-' + id, a = '/git/refs/heads/ask/a-' + id, post = (path, o) => gha(path, { method: 'POST', body: JSON.stringify(o) });
+  const drop = ref => gha(ref, { method: 'DELETE' }).catch(() => { }), nap = ms => new Promise(r => setTimeout(r, ms));
+  const blob = await post('/git/blobs', { encoding: 'utf-8', content: JSON.stringify({ system: ASK_SYSTEM, turns, image: await pcImage(image) }) });
+  const tree = await post('/git/trees', { tree: [{ path: 'q.json', mode: '100644', type: 'blob', sha: blob.sha }] });
+  const c = await post('/git/commits', { message: 'question', tree: tree.sha, parents: [] });
+  if (!alive()) return null;
+  await post('/git/refs', { ref: 'refs/heads/ask/q-' + id, sha: c.sha });
+  const t0 = Date.now(); let seen = false;
+  while (alive()) {
+    await nap(seen ? 2000 : 1500);
+    let sha = null;
+    try { sha = (await gha('/git/ref/heads/ask/a-' + id)).object.sha; } catch (e) { if (e.status !== 404 && !e.net) { drop(q); throw e; } }   // 404: no answer yet
+    if (sha && !seen) { seen = true; onSeen(); }
+    if (sha && sha !== c.sha) { const out = JSON.parse(await gha(`/contents/a.json?ref=${sha}`, {}, true)); drop(a); return out; }
+    if (!seen && Date.now() - t0 > PC_WAIT) { await drop(q); return null; }
+    if (Date.now() - t0 > PC_MAX) { drop(a); return { error: 'This is taking too long. Try asking about a smaller part.' }; }
+  }
+  drop(q); return null;
+}
 async function askClaude(p, box) {
   const dataUrl = await regionImage(p, box), b64 = dataUrl.split(',')[1];
-  const hasKey = !!S.claudeKey;
+  const viaPc = !S.claudeKey && !!SY?.on, hasKey = !!S.claudeKey || viaPc;      // your own key, or your PC when sync is on
   const shotFile = new File([await (await fetch(dataUrl)).blob()], 'from-my-notes.png', { type: 'image/png' });
   const m = openModal(`<div class="ask-head"><span class="ask-badge">${icon('sparkle')}Ask Claude</span><button class="icon-btn" data-close>${icon('x')}</button></div>
     <div class="ask-top"><div class="ask-shot"><img src="${dataUrl}" alt="Your selection"></div>
@@ -749,9 +780,18 @@ async function askClaude(p, box) {
   };
   const bubble = (cls, html) => { const d = document.createElement('div'); d.className = 'bubble ' + cls; d.innerHTML = html; thread.appendChild(d); thread.scrollTop = thread.scrollHeight; return d; };
   const needKey = () => bubble('note', `<b>One-time setup:</b> answers here use your own Claude API key.<ol><li>Go to <b>platform.claude.com</b> → API keys → Create key.</li><li>Open Inkbook <b>Settings → Ask Claude</b> and paste it in.</li></ol>The Max, Ultra and Team plans include monthly API credits: claim them on claude.ai → Settings → Billing. On other plans a question usually costs a few cents. <button class="chip" data-settings>Open Settings</button>`);
+  const showAnswer = (out, text) => {
+    out.innerHTML = mdLite(text);
+    loadKatex().then(() => { out.innerHTML = `<div class="answer-sheet in-bubble">${mdToHtml(text)}</div>`; }).catch(() => { });
+    const acts = document.createElement('div'); acts.className = 'bubble-acts';
+    acts.innerHTML = `<button class="chip" data-ins>Insert on page</button><button class="chip" data-copy>Copy</button>`;
+    out.after(acts); out.scrollIntoView({ block: 'nearest' });
+    $('[data-ins]', acts).onclick = () => insertAnswer(text);
+    $('[data-copy]', acts).onclick = async () => { try { await navigator.clipboard.writeText(plainText(text)); toast('Copied'); } catch { toast('Couldn’t copy'); } };
+  };
   const send = async q => {
     q = q.trim(); if (!q || busy) return;
-    if (!S.claudeKey) { input.value = q; return; }
+    if (!hasKey) { input.value = q; return; }
     lastQ = q;
     if (!navigator.onLine) return bubble('note', 'You’re offline. Ask Claude needs an internet connection. The offline Calculator (⋯ menu) still works.');
     busy = true; input.value = ''; $('.ask-chips', m.el).classList.add('used');
@@ -761,6 +801,19 @@ async function askClaude(p, box) {
       : [{ type: 'image', source: { type: 'base64', media_type: 'image/png', data: b64 } }, { type: 'text', text: q }] });
     let A, text = '';
     try {
+      if (viaPc) {
+        const wait = document.createElement('small'); wait.className = 'pc-wait'; wait.textContent = 'Asking your PC…'; out.append(wait);
+        const r = await askPc(history.map(h => ({ role: h.role, text: h.content.filter(c => c.type === 'text').map(c => c.text).join('\n') })), dataUrl, () => m.el.isConnected, () => { wait.textContent = 'Claude is working on it. Usually under a minute.'; });
+        if (!m.el.isConnected) return;
+        out.classList.remove('typing');
+        if (!r) {
+          history.pop(); out.remove(); busy = false; input.value = q;
+          bubble('note', 'Your PC isn’t answering, so it’s probably off. You can still do it by hand: <button class="chip" data-hand>Open in the Claude app</button>').querySelector('[data-hand]').onclick = () => $('[data-app]', m.el).click();
+          return;
+        }
+        if (r.error) throw new Error(r.error);
+        text = r.text; history.push({ role: 'assistant', content: [{ type: 'text', text }] }); showAnswer(out, text); busy = false; return;
+      }
       A = await anthropicSdk();
       const client = await claudeClient();
       const stream = client.beta.messages.stream({
@@ -779,13 +832,7 @@ async function askClaude(p, box) {
       else {
         history.push({ role: 'assistant', content: msg.content });
         if (msg.stop_reason === 'max_tokens') text += '\n\n(The answer was cut off because it was very long.)';
-        out.innerHTML = mdLite(text);
-        loadKatex().then(() => { out.innerHTML = `<div class="answer-sheet in-bubble">${mdToHtml(text)}</div>`; }).catch(() => { });
-        const acts = document.createElement('div'); acts.className = 'bubble-acts';
-        acts.innerHTML = `<button class="chip" data-ins>Insert on page</button><button class="chip" data-copy>Copy</button>`;
-        out.after(acts);
-        $('[data-ins]', acts).onclick = () => insertAnswer(text);
-        $('[data-copy]', acts).onclick = async () => { try { await navigator.clipboard.writeText(plainText(text)); toast('Copied'); } catch { toast('Couldn’t copy'); } };
+        showAnswer(out, text);
       }
     } catch (e) { console.error(e); history.pop(); out.classList.remove('typing'); out.classList.add('err'); out.textContent = claudeError(e, A); }
     busy = false;
