@@ -15,7 +15,7 @@ const fmtDate = t => new Date(t).toLocaleDateString(undefined, { month: 'short',
 const safeName = s => (s || 'notes').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'notes';
 const nextFrame = () => new Promise(r => setTimeout(r));
 
-const APP_VERSION = '48';
+const APP_VERSION = '49';
 const PAGE_W = 1000, A4_H = 1414, ZMIN = 0.25, ZMAX = 4, MAX_PX = 12e6;
 // Keep the installed app up to date: check for a new version whenever the app comes back to the
 // front, and switch to it automatically (or offer a one-tap update while a notebook is open).
@@ -1979,7 +1979,7 @@ function onTouch(e) {
   if ((e.type === 'touchstart' && penRecent()) || (f.length >= 3 && tapG && Date.now() - tapG.t > 350)) palmBlock = true;
   if (palmBlock) {
     if (e.cancelable && (penRecent() || f.length >= 2)) e.preventDefault();
-    if (pinch) cancelPinch();
+    if (pinch) { if (penRecent() || !pinch.live) cancelPinch(); else endPinch(); }      // a stray third finger keeps the zoom you made
     if (tapG) tapG.moved = true;
     return;
   }
@@ -2010,36 +2010,60 @@ function onTouchEnd(e) {
     }
   }
 }
+// While two fingers are down, the page is shown stretched around the spot that was between them, and that
+// spot follows the fingers. On release the pages get their real size with the same spot in the same place.
 function pinchMove(a, b, manualPan) {
   const mx = (a.clientX + b.clientX) / 2, my = (a.clientY + b.clientY) / 2, d = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) || 1;
-  if (!pinch) {
-    const r = pagesEl.getBoundingClientRect();
-    pinch = { d0: d, sx: mx, sy: my, lx: mx, ly: my, ox: mx - r.left, oy: my - r.top, ratio: 1, live: false, ida: a.identifier, idb: b.identifier };
-    pagesEl.style.transformOrigin = `${pinch.ox}px ${pinch.oy}px`; pagesEl.classList.add('pinching'); return;
-  }
+  if (!pinch) { pinch = { d0: d, sx: mx, sy: my, ratio: 1, live: false, ida: a.identifier, idb: b.identifier, tx: 0, ty: 0 }; return; }
   // small wobbles (like fingers resting) don't zoom or scroll: the gesture has to really move first
   if (!pinch.live) {
     if (Math.abs(d - pinch.d0) < 22 && Math.hypot(mx - pinch.sx, my - pinch.sy) < 22) return;
-    pinch.live = true; pinch.d0 = d; pinch.lx = mx; pinch.ly = my;
+    const r = pagesEl.getBoundingClientRect();                       // measured now: the page may have scrolled since the fingers landed
+    Object.assign(pinch, { live: true, d0: d, lx: mx, ly: my, ox: mx - r.left, oy: my - r.top, bx: r.left + scroller.scrollLeft, by: r.top + scroller.scrollTop });
+    pinch.room = document.createElement('i'); pinch.room.className = 'zoom-room';      // keeps the scroll range while the page looks smaller, so nothing gets pushed
+    pinch.room.style.cssText = `width:${scroller.scrollWidth}px;height:${scroller.scrollHeight}px`; scroller.appendChild(pinch.room);
+    pagesEl.style.transformOrigin = `${pinch.ox}px ${pinch.oy}px`; pagesEl.classList.add('pinching');
   }
-  if (manualPan) { scroller.scrollLeft -= mx - pinch.lx; scroller.scrollTop -= my - pinch.ly; }
+  if (manualPan) {
+    scroller.scrollLeft -= mx - pinch.lx; scroller.scrollTop -= my - pinch.ly;
+    pinch.tx = mx - (pinch.bx - scroller.scrollLeft + pinch.ox); pinch.ty = my - (pinch.by - scroller.scrollTop + pinch.oy);   // what scrolling couldn't cover (at an edge)
+  }
   pinch.lx = mx; pinch.ly = my;
   pinch.ratio = clamp(E.zoom * d / pinch.d0, ZMIN, ZMAX) / E.zoom;
-  pagesEl.style.transform = `scale(${pinch.ratio})`;
+  pagesEl.style.transform = `translate(${pinch.tx}px, ${pinch.ty}px) scale(${pinch.ratio})`;
 }
-function cancelPinch() { pinch = null; pagesEl.style.transform = ''; pagesEl.classList.remove('pinching'); }
+function clearPinch() { const p = pinch; pinch = null; pagesEl.style.transform = ''; pagesEl.classList.remove('pinching'); return p; }
+function cancelPinch() { clearPinch()?.room?.remove(); }
 function endPinch() {
-  const p = pinch; pinch = null; const r = p.ratio;
-  pagesEl.style.transform = ''; pagesEl.classList.remove('pinching');
-  if (!p.live || Math.abs(r - 1) < 0.01) return;
+  const p = clearPinch(), r = p.ratio;
+  if (!p.live || Math.abs(r - 1) < 0.01) { p.room?.remove(); return; }
   if (tapG) tapG.moved = true;
-  // The point that stayed still during the pinch preview is the transform origin, so keep exactly that
-  // page point where it was. (Using the fingers' final position could land in empty space after a big
-  // zoom-out and jump to the last page.)
-  const pr = pagesEl.getBoundingClientRect(), sx = pr.left + p.ox, sy = pr.top + p.oy;
-  const a = anchorAt(sx, sy);
+  const pr = pagesEl.getBoundingClientRect(), x = pr.left + p.ox, y = pr.top + p.oy, a = anchorAt(x, y);
   const z = clamp(E.zoom * r, ZMIN, ZMAX), ratio = z / E.zoom; E.zoom = z; layout(true, ratio); updateZoomLabel();
-  restoreAnchor(a, sx, sy); updateInd(); placeFloats();
+  p.room.remove(); restoreAnchor(a, x + p.tx, y + p.ty); holdScroll(); updateInd(); placeFloats();
+}
+// On iPad the page can still be gliding when the fingers lift, and that glide would carry on towards a place
+// from before the zoom. Stop it, and keep the page where the zoom left it until the next touch.
+let holdOff = null;
+function holdScroll() {
+  holdOff?.();
+  const top = scroller.scrollTop, left = scroller.scrollLeft, t0 = performance.now(), overlay = scroller.offsetWidth === scroller.clientWidth;
+  if (overlay) scroller.style.overflow = 'hidden';
+  let raf = 0, n = 0;
+  const stop = () => { cancelAnimationFrame(raf); scroller.style.overflow = ''; for (const t of ['pointerdown', 'touchstart', 'wheel', 'keydown']) removeEventListener(t, stop, true); if (holdOff === stop) holdOff = null; };
+  const tick = () => {
+    if (++n === 2) scroller.style.overflow = '';
+    if (Math.abs(scroller.scrollTop - top) > 1) scroller.scrollTop = top; if (Math.abs(scroller.scrollLeft - left) > 1) scroller.scrollLeft = left;
+    if (performance.now() - t0 < 400 && E.nb) raf = requestAnimationFrame(tick); else stop();
+  };
+  for (const t of ['pointerdown', 'touchstart', 'wheel', 'keydown']) addEventListener(t, stop, { capture: true, passive: true });
+  holdOff = stop; raf = requestAnimationFrame(tick);
+}
+// The room for the page changed (side panel, split view, turning the iPad): same place, new size
+function relayout() {
+  if (!scroller.clientWidth) return; if (pinch?.live) endPinch();
+  const r = scroller.getBoundingClientRect(), cx = r.left + scroller.clientWidth / 2, cy = r.top + r.height / 2, a = anchorAt(cx, cy);
+  layout(); restoreAnchor(a, cx, cy);
 }
 
 // ---------- Page resizing (drag edges like Paint) ----------
@@ -2456,7 +2480,7 @@ async function boot() {
   let rT, lastW = 0;
   new ResizeObserver(() => {
     if (scroller.clientWidth === lastW) return; lastW = scroller.clientWidth;
-    clearTimeout(rT); rT = setTimeout(() => E.nb && layout(), 60);
+    clearTimeout(rT); rT = setTimeout(() => E.nb && relayout(), 60);
   }).observe(scroller);
 
   // drag & drop and paste (images, PDFs, Word)

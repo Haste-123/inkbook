@@ -611,12 +611,12 @@ async function openSplit(nbId) {
   pane.innerHTML = `<div class="ref-drag" title="Drag to resize"></div><div class="ref-head"><button class="ref-nb" data-rnb>${icon('split')}<b>${esc(nb.title)}</b>${icon('chev')}</button>
     <span class="ref-pg" data-rpg></span><button class="icon-btn" data-rz="-1" title="Smaller">−</button><button class="icon-btn" data-rz="1" title="Bigger">+</button><button class="icon-btn" data-rx title="Close split view">${icon('x')}</button></div>
     <div class="ref-scroll"><div class="ref-pages">${REF.pages.map((p, i) => `<div class="ref-page" data-i="${i}"><canvas></canvas><small>${i + 1}</small></div>`).join('')}</div></div>`;
-  wireRefPane(pane); layoutRef(); requestAnimationFrame(() => E.nb && layout());
+  wireRefPane(pane); layoutRef(); requestAnimationFrame(() => E.nb && relayout());
 }
 function closeSplit() {
   const pane = $('#refPane'); if (!pane || pane.hidden) return;
   REF.io?.disconnect(); REF.ro?.disconnect(); pane.hidden = true; pane.innerHTML = ''; REF.nb = null; REF.pages = [];
-  requestAnimationFrame(() => E.nb && layout());
+  requestAnimationFrame(() => E.nb && relayout());
 }
 function layoutRef() {
   const pane = $('#refPane'), sc = $('.ref-scroll', pane); if (!sc) return;
@@ -656,7 +656,7 @@ function wireRefPane(pane) {
     e.preventDefault(); try { dr.setPointerCapture(e.pointerId); } catch { }
     const body = pane.parentElement.getBoundingClientRect();
     const mv = ev => { S.refW = clamp((body.right - ev.clientX) / body.width, 0.25, 0.7); pane.style.setProperty('--rw', (S.refW * 100).toFixed(1) + '%'); };
-    const up = () => { dr.removeEventListener('pointermove', mv); dr.removeEventListener('pointerup', up); saveSettings(); layoutRef(); layout(); };
+    const up = () => { dr.removeEventListener('pointermove', mv); dr.removeEventListener('pointerup', up); saveSettings(); layoutRef(); relayout(); };
     dr.addEventListener('pointermove', mv); dr.addEventListener('pointerup', up);
   });
   let rT; REF.ro?.disconnect(); REF.ro = new ResizeObserver(() => { clearTimeout(rT); rT = setTimeout(() => REF.nb && layoutRef(), 120); }); REF.ro.observe(sc);
