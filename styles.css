@@ -1513,3 +1513,40 @@ body.phone[data-lv="syllabus"] .fab, body.phone[data-lv="syllabus"] #search, bod
 .mb-msg.win { color: #30a46c; font-weight: 700; }
 .mb-bar { display: flex; justify-content: center; gap: 8px; padding: 6px 12px 12px; flex-wrap: wrap; }
 @media (max-width: 600px) { .mb-top b { display: none; } .mb-ink { order: 5; flex-basis: 70%; } }
+
+/* ---------- v48: select several ---------- */
+.pick-bar { position: fixed; z-index: 90; left: 50%; bottom: calc(env(safe-area-inset-bottom) + 18px); transform: translateX(-50%); display: flex; align-items: center; gap: 8px; width: max-content; max-width: calc(100vw - 24px); padding: 9px 10px 9px 18px; border-radius: 18px; background: var(--surface); border: 1px solid var(--border); box-shadow: 0 8px 30px rgba(0,0,0,.22); }
+.pick-bar b { font-size: 14.5px; font-weight: 650; white-space: nowrap; }
+.pick-bar > span { flex: 1; min-width: 8px; }
+.pick-bar .chip { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.pick-bar .chip svg.i { width: 16px; height: 16px; }
+.pick-bar .chip.danger { color: var(--danger); }
+.pick-bar button:disabled { opacity: .4; }
+.pick-bar.inside { position: static; transform: none; width: auto; max-width: none; flex-wrap: wrap; box-shadow: none; flex-shrink: 0; }
+.rem:has(.picking) .rem-foot { display: none; }
+.pick-on #libContent { padding-bottom: 110px; }
+body.phone .pick-bar:not(.inside) { left: 0; right: 0; bottom: 0; transform: none; width: auto; max-width: none; flex-wrap: wrap; border-radius: 18px 18px 0 0; border-width: 1px 0 0; padding: 12px 14px calc(env(safe-area-inset-bottom) + 12px); }
+body.phone .pick-bar b { flex-basis: 100%; }
+body.phone .pick-bar > span { display: none; }
+body.phone .pick-bar .btn { margin-left: auto; }
+body.phone.pick-on .fab { display: none; }
+.picking :is([data-note], [data-id]) { position: relative; }
+.picking :is([data-note], [data-id])::after { content: ''; position: absolute; z-index: 3; top: 8px; right: 8px; width: 24px; height: 24px; border-radius: 50%; border: 2px solid #fff; background: rgba(20,21,28,.35); box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+.picking :is([data-note], [data-id]).picked::after { content: '✓'; background: var(--accent); color: #fff; font: 800 14px/20px system-ui, sans-serif; text-align: center; }
+.picking .bn-card.picked { outline: 2.5px solid var(--accent); outline-offset: 1px; }
+.picking .task .tk-box, .picking .task.done .tk-box { border-radius: 50%; background: none; border-color: var(--muted); color: transparent; }
+.picking .task.picked { background: var(--accent-soft); transition: none; }
+.picking .task.picked .tk-box { background: var(--accent); border-color: var(--accent); position: relative; }
+.picking .task.picked .tk-box::before { content: '✓'; color: #fff; position: absolute; }
+.picking .row.nb::after { top: 50%; margin-top: -12px; }
+.picking .row.nb .icon-btn, .picking .nb-meta .icon-btn { visibility: hidden; }
+.bn-tools2 { display: flex; align-items: center; gap: 10px; }
+.bn-tools2 .bn-filter { flex: 1; min-width: 0; }
+.bn-pick { margin-left: auto; display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0; }
+.bn-pick svg.i { width: 15px; height: 15px; }
+.picking .bn-pick { visibility: hidden; }
+.pick-bar.inside b { flex-basis: 100%; }
+.pick-bar.inside > span { display: none; }
+.pick-bar.inside .btn { margin-left: auto; }
+.picking .bn-card > b { padding-right: 26px; }
+#libContent > .board { padding-top: 10px; }

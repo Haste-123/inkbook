@@ -15,7 +15,7 @@ const fmtDate = t => new Date(t).toLocaleDateString(undefined, { month: 'short',
 const safeName = s => (s || 'notes').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'notes';
 const nextFrame = () => new Promise(r => setTimeout(r));
 
-const APP_VERSION = '47';
+const APP_VERSION = '48';
 const PAGE_W = 1000, A4_H = 1414, ZMIN = 0.25, ZMAX = 4, MAX_PX = 12e6;
 // Keep the installed app up to date: check for a new version whenever the app comes back to the
 // front, and switch to it automatically (or offer a one-tap update while a notebook is open).
@@ -668,9 +668,11 @@ async function nbMenu(nb) {
     { label: 'Duplicate', value: 'dup' },
     { label: 'Export as PDF', value: 'pdf' },
     { label: 'Export as Word (.docx)', value: 'docx' },
+    { label: 'Select several…', value: 'several', icon: 'check', hint: 'Pick notebooks to delete together' },
     { label: 'Delete notebook', value: 'del', danger: true },
   ]);
   if (v === 'open') return openNotebook(nb.id);
+  if (v === 'several') return pickStart('nbs', $('#libContent'), () => showLibrary(), { first: nb.id });
   if (v === 'star') { nb.starred = !nb.starred; await db.put('notebooks', nb); }
   if (v === 'syl') await setSyllabus(nb.id, !nb.syl);
   if (v === 'edit') { const r = await notebookForm(nb); if (r) { Object.assign(nb, { title: r.title, color: r.color, folderId: r.folderId }); await db.put('notebooks', nb); } }

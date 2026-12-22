@@ -113,7 +113,7 @@ function openReminders() {
     <div class="rem-add" data-cmp></div>
     <div class="rem-view"><div class="pl-seg small" data-rgroup><button data-v="date">${icon('calendar')}By date</button><button data-v="subject">${icon('folder')}By subject</button></div></div>
     <div class="rem-body" data-body></div>
-    <div class="rem-foot"><button class="btn small" data-paste>${icon('list')}Paste a list</button><button class="btn small" data-cal></button><button class="btn small" data-subjects>${icon('folder')}Subjects</button><button class="btn small" data-planner>Planner</button></div>`, 'rem');
+    <div class="rem-foot"><button class="btn small" data-paste>${icon('list')}Paste a list</button><button class="btn small" data-cal></button><button class="btn small" data-subjects>${icon('folder')}Subjects</button><button class="btn small" data-rpick>${icon('check')}Select</button><button class="btn small" data-planner>Planner</button></div>`, 'rem');
   REM = { m };
   const el = m.el;
   const drawAlert = () => {
@@ -146,6 +146,7 @@ function openReminders() {
     if (q('[data-paste]')) { if (await pasteListFlow()) { await loadPlan(); drawList(); remBadges(); remCheck(); } return; }
     if (q('[data-cal]')) { await calendarMenu(); REM?.drawCal(); drawList(); return; }
     if (q('[data-subjects]')) { await subjectsFlow(); await loadPlan(); REM?.cmp?.draw(); drawList(); return; }
+    if (q('[data-rpick]')) return pickStart('tasks', $('[data-body]', el), () => REM && drawList(), { inside: el });
     if (q('[data-planner]')) { m.close(); if (inEditor()) await leaveNotebook(); LIB.view = 'planner'; LIB.folderId = null; showLibrary(); return; }
     const ex = q('[data-exam]'); if (ex) { await loadPlan(); const x = PLAN.exams.find(y => y.id === ex.dataset.exam); if (x && await examMenu(x)) { await loadPlan(); drawList(); } return; }
     const row = q('[data-task]'); if (!row) return;
@@ -157,7 +158,7 @@ function openReminders() {
     }
     if (await remForm(t)) { await loadPlan(); drawList(); remBadges(); remCheck(); }
   }));
-  m.onClose = () => { REM = null; if (!$('#library').hidden) showLibrary(); };
+  m.onClose = () => { pickEnd(); REM = null; if (!$('#library').hidden) showLibrary(); };
   (async () => {
     if (!FOLDERS.length) FOLDERS = await db.all('folders');
     await loadPlan();
@@ -875,10 +876,11 @@ function wirePlanner2(root, box) {
       const x = id && PLAN.exams.find(y => y.id === id); if (x && await examMenu(x)) again(); return;
     }
     if (c('[data-pmenu]')) {
-      const v = await menu('Planner', [{ label: S.planShowDone ? 'Hide finished tasks' : 'Show finished tasks', value: 'done', icon: 'check' },
+      const v = await menu('Planner', [...($('[data-task]', root) ? [{ label: 'Select tasks', value: 'pick', icon: 'check', hint: 'Delete or tick off several at once' }] : []), { label: S.planShowDone ? 'Hide finished tasks' : 'Show finished tasks', value: 'done', icon: 'check' },
         ...(PLAN.tasks.some(t => t.done) ? [{ label: 'Clear finished tasks', value: 'clear', icon: 'trash' }] : []),
         { label: 'Subjects', value: 'subj', icon: 'folder', hint: 'Add, rename or recolor' }, { label: sem() ? 'Semester' : 'Set semester start', value: 'sem', icon: 'calendar', hint: 'Track which week you are in' },
         { label: 'Add an exam', value: 'exam', icon: 'plus' }, { label: 'Paste a list', value: 'paste', icon: 'list', hint: 'e.g. your homework list from Notes' }]);
+      if (v === 'pick') return pickStart('tasks', box, again);
       if (v === 'done') { S.planShowDone = !S.planShowDone; saveSettings(); }
       if (v === 'clear') { const n = PLAN.tasks.filter(t => t.done).length; if (await confirmBox(`Remove ${n} finished task${n > 1 ? 's' : ''}?`, 'Clear')) { await loadPlan(); const im = PLAN.tasks.filter(t => t.done).flatMap(t => t.imgs || []); PLAN.tasks = PLAN.tasks.filter(t => !t.done); await savePlan(); for (const k of im) await db.del('blobs', k); } }
       if (v === 'subj') await subjectsFlow();

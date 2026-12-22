@@ -430,7 +430,7 @@ function openHelp(topic = 0) {
 
 // ---------- Start ----------
 boot().then(() => {
-  bootFind(); bootOrganize(); bootPlus(); bootReminders(); bootSync(); bootHistory(); bootPhone(); bootEdit(); bootBoard(); bootSharp(); bootSyllabus();
+  bootFind(); bootOrganize(); bootPlus(); bootReminders(); bootSync(); bootHistory(); bootPhone(); bootEdit(); bootBoard(); bootSharp(); bootSyllabus(); bootSelect();
   document.addEventListener('keydown', e => { if (e.key === '?' && !e.target.closest?.('[contenteditable], input, textarea')) openHelp(); });
   if (!localStorage.getItem('inkbook.seenHelp2')) { try { localStorage.setItem('inkbook.seenHelp2', '1'); } catch { } toast('New: folders, lessons, images, shapes, saved questions, import & convert. Settings has Help & tips for a tour.', 6000); }
 });

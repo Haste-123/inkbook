@@ -50,7 +50,7 @@ async function renderBoard(box) {
   box.innerHTML = `<div class="board">
     <div class="bn-add"><span class="cmp-ic">${icon('plus')}</span><input type="text" data-bnew placeholder="Write a note…" enterkeyhint="done" autocomplete="off">
       <button class="icon-btn" data-bphoto title="New note from a photo">${icon('image')}</button></div>
-    ${subjIds.length > 1 ? `<div class="rem-chips bn-filter"><button class="chip${!boardFilter ? ' on' : ''}" data-bf="">All</button>${subjIds.map(id => { const f = subjInfo(id); return `<button class="chip${boardFilter === id ? ' on' : ''}" data-bf="${esc(id)}" style="--c:${esc(f.color || S.accent)}"><i class="sdot"></i>${esc(f.name)}</button>`; }).join('')}</div>` : ''}
+    ${all.length ? `<div class="bn-tools2">${subjIds.length > 1 ? `<div class="rem-chips bn-filter"><button class="chip${!boardFilter ? ' on' : ''}" data-bf="">All</button>${subjIds.map(id => { const f = subjInfo(id); return `<button class="chip${boardFilter === id ? ' on' : ''}" data-bf="${esc(id)}" style="--c:${esc(f.color || S.accent)}"><i class="sdot"></i>${esc(f.name)}</button>`; }).join('')}</div>` : ''}${shown.length ? `<button class="btn small bn-pick" data-bpick>${icon('check')}Select</button>` : ''}</div>` : ''}
     ${shown.length ? `<div class="board-grid">${shown.map(n => noteCard(n)).join('')}</div>`
       : `<div class="rem-empty">${icon('board')}<b>${boardFilter ? 'No notes for this subject' : 'Nothing on your board yet'}</b><span>Things to remember with no date: what's on the final, a photo of the timetable, ideas, things to do later.</span></div>`}
   </div>`;
@@ -65,6 +65,7 @@ async function renderBoard(box) {
   box.querySelector('.board').addEventListener('click', guard(async e => {
     const c = s => e.target.closest(s);
     if (c('[data-bf]')) { boardFilter = c('[data-bf]').dataset.bf; return renderBoard(box); }
+    if (c('[data-bpick]')) return pickStart('notes', box, () => renderBoard(box));
     if (c('[data-bphoto]')) {
       const files = await pickFiles('image/*', true); if (!files?.length) return;     // the picker opens straight from the tap
       const imgs = await addTaskPhotos(files); await loadPlan();
