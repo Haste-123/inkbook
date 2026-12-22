@@ -40,7 +40,7 @@ async function renderToday(box) {
   const due = late.length + today.length;
   const head = due ? `<b>${due}</b><span>${due === 1 ? 'thing' : 'things'} due${late.length ? ` · ${late.length} overdue` : ' today'}</span>` : `<b>✓</b><span>Nothing due today</span>`;
   const sec = (title, list, cls = '') => list.length ? `<div class="td-sec ${cls}">${title}<small>${list.length}</small></div><div class="task-list">${list.map(t => remRow(t)).join('')}</div>` : '';
-  const recent = [...NBS].sort((a, b) => (b.updated || 0) - (a.updated || 0)).slice(0, 8);
+  const recent = NBS.filter(n => !n.syl).sort((a, b) => (b.updated || 0) - (a.updated || 0)).slice(0, 8);
   box.innerHTML = `<div class="today">
     <div class="td-date"><span>${now.toLocaleDateString(undefined, { weekday: 'long' })}</span><b>${now.toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}</b>${st && st.w >= 1 && st.w <= (sem().weeks || 16) ? `<i class="td-week">${esc(st.big)} of ${sem().weeks || 16}</i>` : ''}</div>
     <div class="td-focus ${late.length ? 'late' : due ? 'due' : 'clear'}">${head}</div>

@@ -363,12 +363,12 @@ function moreRoot(box) {
       row('addp', 'addpage', 'Add page', 'A blank page after this one') + row('hist', 'clock', 'Page history', 'See and restore earlier versions') +
       row('tpl', 'tpl', 'Lines & grid', 'Change this page’s paper') + row('size', 'size', 'Page size', 'A4, letter, or drag the edges') + row('paper', 'palette', 'Paper colour', '') +
       row('bm', 'bookmark', p.bookmark ? 'Remove bookmark' : 'Bookmark', '', p.bookmark ? 'on' : '') + row('dup', 'copy', 'Duplicate page', '') +
-      row('selall', 'selall', 'Select everything', '') + row('png', 'export', 'Save as image', '') + row('del', 'trash', 'Delete page', '', 'danger')],
+      row('selall', 'selall', 'Select everything', '') + row('png', 'export', 'Save as image', '') + (canSharpen() ? row('sharp', 'sparkle', 'Sharpen PDF', 'Pick the original file once') : '') + row('del', 'trash', 'Delete page', '', 'danger')],
     nb: ['Notebook', 'layers', () =>
       row('sec', 'layers', 'New lesson or topic', 'Starts a section at this page') + row('saved', 'star', 'Saved items', 'Questions and highlights you saved') +
       row('rename', 'edit', 'Rename', '') + row('cover', 'palette', 'Cover', '') + row('pdf', 'export', 'Export PDF', '') + row('docx', 'file', 'Export Word', '')],
     study: ['Study', 'sparkle', () =>
-      row('ask', 'sparkle', 'Ask Claude', 'Explain or check what’s on screen', 'claude') + row('find', 'search', 'Find', 'Search text and handwriting') +
+      row('ask', 'sparkle', 'Ask Claude', 'Explain or check what’s on screen', 'claude') + row('find', 'search', 'Find', 'Search text and handwriting') + (nbSyllabus() ? row('syl', 'syllabus', 'Syllabus', 'This subject’s syllabus') : '') +
       row('rem', 'bell', 'Reminders', 'Tasks and deadlines') + row('recs', 'mic', 'Recordings', 'Lectures you recorded here') +
       row('split', 'split', REF.nb ? 'Close split view' : 'Split view', 'Another notebook side by side', REF.nb ? 'on' : '') +
       row('calc', 'calc', 'Calculator', '') + row('pencil', 'hand', S.pencilOnly ? 'Pencil only: on' : 'Pencil only: off', 'Fingers scroll instead of drawing', S.pencilOnly ? 'on' : '') +
@@ -395,8 +395,10 @@ async function moreAction(k, box) {
   if (k === 'img') { const f = pickFiles('image/*', true); closePopover(); return insertImages(await f); }
   if (k === 'photos') { const f = pickFiles('image/*', true); closePopover(); return insertPhotoPages(await f, i); }
   if (k === 'doc') { const f = pickFile('.pdf,.docx,application/pdf'); closePopover(); const file = await f; if (file) { showProgress('Importing…'); return insertDocFile(file, i); } return; }
+  if (k === 'sharp') { const f = pickFile('.pdf,application/pdf'); closePopover(); return sharpenFlow(await f); }
   closePopover();
   const act = {
+    syl: () => openNbSyllabus(),
     paste: async () => { const sr = scroller.getBoundingClientRect(), er = E.els.get(p.id).getBoundingClientRect(); await pasteClip(p, { x: 60, y: clamp((sr.top + 80 - er.top) / E.unit, 20, p.h - 40) }); },
     hist: () => pageHistoryFlow(p), wheel: () => wheelSettings(), bm: () => toggleBookmark(i), addp: () => $('#addPageBtn').click(), pencil: () => $('#pencilBtn').click(), dup: () => duplicatePage(i), png: () => exportPagePng(i), selall: () => selectAll(), del: () => deletePage(i),
     sec: () => addSectionFlow({ level: 1 }), saved: () => setSideTab('saved'),
@@ -592,7 +594,7 @@ function calcPanel(box) {
 // =====================================================================
 // Ask Claude — send a selected region of the page to Claude
 // =====================================================================
-const CLAUDE_MODEL = 'claude-opus-5-5';
+const CLAUDE_MODEL = 'claude-opus-5-6';
 const ANTHROPIC_SDK = 'https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@1.8.0/+esm';
 const ASK_SYSTEM = `You are a study helper inside a student's handwritten notes app. The image is a region the student selected from their notes. It may contain handwriting, typed text, diagrams, formulas, worked problems or lecture slides.
 Read it carefully first. If any handwriting is ambiguous, briefly say how you read it.
@@ -716,6 +718,7 @@ async function askClaude(p, box) {
       <div class="ask-chips">${ASK_PRESETS.map(([q, l]) => `<button class="chip" data-q="${esc(q)}">${l}</button>`).join('')}</div></div></div>
     <form class="ask-input"><input type="text" placeholder="e.g. Solve for x and show the steps" autocomplete="off">${hasKey ? '<button class="btn primary" type="submit">Ask here</button>' : ''}</form>
     <div class="ask-routes">
+      ${hasKey ? '' : `<button class="route" type="button" data-here><span class="route-ic">${icon('check')}</span><span><b>Get answers right here</b><small>One-time setup, then no more copying and pasting</small></span></button>`}
       <button class="route app" type="button" data-app><span class="route-ic">${icon('sparkle')}</span><span><b>Open in the Claude app</b><small>Uses your Claude subscription. Sends this picture and your question.</small></span></button>
       <button class="route" type="button" data-paste><span class="route-ic">${icon('paste')}</span><span><b>Paste the answer</b><small>Copy Claude's reply, then tap here to add it next to your selection</small></span></button>
     </div>
@@ -745,7 +748,7 @@ async function askClaude(p, box) {
       .catch(async () => { const t = await promptText('Paste Claude’s answer', '', 'Long-press here → Paste'); if (t) insertAnswer(t); });
   };
   const bubble = (cls, html) => { const d = document.createElement('div'); d.className = 'bubble ' + cls; d.innerHTML = html; thread.appendChild(d); thread.scrollTop = thread.scrollHeight; return d; };
-  const needKey = () => bubble('note', `<b>One-time setup:</b> Ask Claude uses your own Claude API key.<ol><li>Go to <b>console.anthropic.com</b> → API Keys → Create key.</li><li>Open Inkbook <b>Settings → Ask Claude</b> and paste it in.</li></ol>Each question usually costs a few cents on your Anthropic account. <button class="chip" data-settings>Open Settings</button>`);
+  const needKey = () => bubble('note', `<b>One-time setup:</b> answers here use your own Claude API key.<ol><li>Go to <b>platform.claude.com</b> → API keys → Create key.</li><li>Open Inkbook <b>Settings → Ask Claude</b> and paste it in.</li></ol>The Max, Ultra and Team plans include monthly API credits: claim them on claude.ai → Settings → Billing. On other plans a question usually costs a few cents. <button class="chip" data-settings>Open Settings</button>`);
   const send = async q => {
     q = q.trim(); if (!q || busy) return;
     if (!S.claudeKey) { input.value = q; return; }
@@ -793,5 +796,5 @@ async function askClaude(p, box) {
     if (e.target.closest('[data-settings]')) { m.close(); openSettings(); }
   });
   input.addEventListener('keydown', e => e.stopPropagation());
-  void needKey;
+  const here = $('[data-here]', m.el); if (here) here.onclick = () => { if (!thread.children.length) needKey(); };
 }

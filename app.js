@@ -15,7 +15,7 @@ const fmtDate = t => new Date(t).toLocaleDateString(undefined, { month: 'short',
 const safeName = s => (s || 'notes').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'notes';
 const nextFrame = () => new Promise(r => setTimeout(r));
 
-const APP_VERSION = '44';
+const APP_VERSION = '45';
 const PAGE_W = 1000, A4_H = 1414, ZMIN = 0.25, ZMAX = 4, MAX_PX = 12e6;
 // Keep the installed app up to date: check for a new version whenever the app comes back to the
 // front, and switch to it automatically (or offer a one-tap update while a notebook is open).
@@ -400,6 +400,7 @@ function renderPage(ctx, p, s, o = {}) {
     const img = cachedImg(p.bgKey);
     if (img) ctx.drawImage(img, (p.bgX || 0) * s, (p.bgY || 0) * s, (p.bgW || p.w) * s, (p.bgH || p.h) * s);
     else if (!o.sync) loadImg(p.bgKey).then(() => { if (E.visible.has(p.id)) schedulePaint(p); });
+    if (p.pdf && !o.sync) drawSharp(ctx, p, s);
   }
   drawTemplate(ctx, p, s);
   // skip anything outside the area being drawn (big speed-up on full pages)
@@ -538,7 +539,7 @@ function renderLibContent() {
   html += `<div class="${list ? 'rows' : 'grid'}">${canNew ? newCard(list) : ''}${nbs.map(n => nbCard(n, list)).join('')}</div>`;
   if (!nbs.length && LIB.view === 'fav') html += `<div class="empty">Tap ⋯ on a notebook → “Add to favorites”.</div>`;
   if (LIB.view === 'home' && !NBS.length && !FOLDERS.length)
-    html += `<div class="empty">Welcome! Make a folder for each course, then notebooks inside it.<br>Coming from another notes app? Tap <b>Import notes</b> in the sidebar.</div>`;
+    html += `<div class="empty">Welcome! Make a folder for each course, then notebooks inside it.<br>Coming from another notes app? Open <b>Settings</b> → <b>Import notes</b>.</div>`;
   if (LIB.view === 'folder') html += `<div id="subjectSaved"></div>`;
   const box = $('#libContent'); box.innerHTML = html; loadCovers(box);
   if (LIB.view === 'folder') renderSubjectSaved(LIB.folderId);
@@ -660,6 +661,7 @@ async function nbMenu(nb) {
   const v = await menu(nb.title, [
     { label: 'Open', value: 'open' },
     { label: nb.starred ? 'Remove from favorites' : 'Add to favorites', value: 'star' },
+    { label: nb.syl ? 'Remove from Syllabus' : 'Use as syllabus', value: 'syl', hint: nb.syl ? '' : 'One tap away on Home and on your iPhone' },
     { label: 'Customize cover…', value: 'cover', hint: 'Color, gradient, pattern, photo or first page' },
     { label: 'Edit name & folder', value: 'edit' },
     { label: 'Move to folder…', value: 'move' },
@@ -670,6 +672,7 @@ async function nbMenu(nb) {
   ]);
   if (v === 'open') return openNotebook(nb.id);
   if (v === 'star') { nb.starred = !nb.starred; await db.put('notebooks', nb); }
+  if (v === 'syl') await setSyllabus(nb.id, !nb.syl);
   if (v === 'edit') { const r = await notebookForm(nb); if (r) { Object.assign(nb, { title: r.title, color: r.color, folderId: r.folderId }); await db.put('notebooks', nb); } }
   if (v === 'cover') await coverEditor(nb);
   if (v === 'move') { const f = await folderPicker('Move to'); if (f !== null) { nb.folderId = f; await db.put('notebooks', nb); toast('Moved'); } }
@@ -743,9 +746,11 @@ const nbBlobKeys = n => [n.thumbKey, n.cover?.imgKey, ...(n.recordings || []).ma
 async function deleteNotebook(nb) {
   // copies made by older versions can still share a cover or recording with the original: keep those files
   const shared = new Set((await db.all('notebooks')).filter(n => n.id !== nb.id).flatMap(nbBlobKeys));
-  for (const p of await db.pagesOf(nb.id)) { gonePages.add(p.id); await db.del('pages', p.id); for (const k of pageBlobKeys(p)) await db.del('blobs', k); }
+  const ps = await db.pagesOf(nb.id);
+  for (const p of ps) { gonePages.add(p.id); await db.del('pages', p.id); for (const k of pageBlobKeys(p)) await db.del('blobs', k); }
   for (const k of nbBlobKeys(nb)) if (!shared.has(k)) await db.del('blobs', k);
   await db.del('notebooks', nb.id); savedCache.delete(nb.id);
+  await dropPdfs(ps);
 }
 async function duplicateNotebook(nb) {
   showProgress('Duplicating…');
@@ -764,7 +769,7 @@ async function duplicateNotebook(nb) {
   copy.sections = (copy.sections || []).map(s => ({ ...s, id: uid(), pageId: idMap[s.pageId] })).filter(s => s.pageId);
   copy.items = (copy.items || []).map(s => ({ ...s, id: itemMap[s.id], pageId: idMap[s.pageId] })).filter(s => s.pageId);
   // the copy gets its own cover and recordings, so deleting one notebook never empties the other
-  delete copy.thumbKey; const th = nb.thumbKey && await db.get('blobs', nb.thumbKey);
+  delete copy.syl; delete copy.thumbKey; const th = nb.thumbKey && await db.get('blobs', nb.thumbKey);
   if (th) { copy.thumbKey = 'thumb_' + copy.id; await db.put('blobs', th, copy.thumbKey); }
   if (copy.cover?.imgKey) copy.cover.imgKey = await copyBlob(copy.cover.imgKey, 'cover_');
   for (const r of copy.recordings || []) r.key = await copyBlob(r.key, 'aud_') || r.key;
@@ -2146,6 +2151,7 @@ async function deletePages(a, b) {
   }
   E.undo = E.undo.filter(u => !goneIds.has(u.id)); E.redo = E.redo.filter(u => !goneIds.has(u.id)); updateUndoBtns();
   await saveNb(); buildPages(); scrollToPage(Math.min(a, E.pages.length - 1)); updateInd(); renderEdSide();
+  dropPdfs(gone).catch(console.warn);
 }
 
 // ---------- Saved items (questions, problems, definitions…) ----------
@@ -2299,6 +2305,7 @@ async function insertDocFile(f, i) {
 // ---------- Settings UI ----------
 function openSettings() {
   const m = openModal(`<h2>Settings</h2>
+    <div class="set-tools"><button data-st="sync" id="sSync">${icon('cloud')}<span>Sync<small></small></span></button><button data-st="import">${icon('download')}<span>Import notes</span></button><button data-st="convert">${icon('convert')}<span>Convert files</span></button><button data-st="help">${icon('help')}<span>Help &amp; tips</span></button></div>
     <div class="version-row"><span>Version <b>${APP_VERSION}</b></span><button class="chip" id="sUpdate">Check for updates</button></div>
     <div class="field"><label class="lbl">App name</label><input type="text" id="sName" value="${esc(S.appName)}"></div>
     <div class="field"><label class="lbl">Theme</label><div class="seg" id="sTheme">${segHtml([['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], S.theme)}</div></div>
@@ -2309,7 +2316,7 @@ function openSettings() {
     <div class="field"><label class="lbl">Ask Claude</label>
       <input type="password" id="sKey" autocomplete="off" spellcheck="false" placeholder="Paste your Claude API key (sk-ant-…)" value="${S.claudeKey ? '••••••••••••' + esc(S.claudeKey.slice(-4)) : ''}">
       <div class="seg" style="margin-top:8px"><button class="chip" id="sKeyTest">Test key</button><button class="chip" id="sKeyDel">Remove key</button></div>
-      <p class="hint">Lets you select a formula, equation or question and ask Claude about it (needs internet). Create a key at console.anthropic.com → API Keys. Use is billed to your Anthropic account: usually a few cents per question. The key stays on this device and is sent only to Anthropic.</p></div>
+      <p class="hint">Lets you select a formula, equation or question and ask Claude about it (needs internet). Create a key at platform.claude.com → API keys. The Max, Ultra and Team plans include monthly API credits that cover this; otherwise it’s usually a few cents per question. The key stays on this device and is sent only to Anthropic.</p></div>
     <div class="field"><label class="lbl">New notebooks</label><div class="seg" id="sPaper">${segHtml(TEMPLATES, S.paper)}</div>
       <div class="seg" id="sSize" style="margin-top:8px">${segHtml(PAGE_SIZES.map(s => [s[0], s[1]]), S.pageSize)}</div>
       <div class="seg" id="sPaperColor" style="margin-top:8px">${segHtml(PAPER_COLORS, S.paperColor)}</div></div>
@@ -2328,6 +2335,8 @@ function openSettings() {
       <div class="seg"><button class="chip" id="sBackup">Back up everything</button><button class="chip" id="sRestore">Restore a backup</button></div>
       <p class="hint">Notes are stored only on this device. Back up now and then and keep the file in iCloud Drive (Files app).</p></div>
     <div class="modal-actions"><button class="btn primary" data-close>Done</button></div>`);
+  setSyncStatus(syncing ? 'syncing' : undefined);
+  $('.set-tools', m.el).onclick = e => { const k = e.target.closest('[data-st]')?.dataset.st; if (!k) return; m.close(); guard({ sync: syncMenu, import: importNotesFlow, convert: converterFlow, help: () => openHelp() }[k])(); };
   wireSeg($('#sTheme', m.el), v => { S.theme = v; saveSettings(); });
   wireSeg($('#sAccent', m.el), v => { S.accent = v; saveSettings(); });
   $('#sAccentCustom', m.el).oninput = e => { S.accent = e.target.value; saveSettings(); };
@@ -2383,8 +2392,6 @@ async function boot() {
   $('#crumbs').addEventListener('click', e => { const c = e.target.closest('[data-crumb]'); if (c) openFolder(c.dataset.crumb); });
   $('#newFolderSide').onclick = guard(async e => { e.stopPropagation(); if (await newFolder(null)) showLibrary(); });
   $('#newBtn').onclick = guard(newMenu);
-  $('#importSide').onclick = guard(importNotesFlow);
-  $('#convertSide').onclick = guard(converterFlow);
   $('#settingsBtn').onclick = openSettings;
   $('#libMenuBtn').onclick = () => document.body.classList.toggle('drawer-open');
   $('#drawerBack').onclick = () => document.body.classList.remove('drawer-open');

@@ -21,11 +21,27 @@ async function canvasToPage(c, nb, label) {
   await db.put('blobs', blob, p.bgKey); await db.put('pages', p);
   c.width = c.height = 0; return p;
 }
-async function pdfToPages(file, nb, label = file.name) {
+// the PDF's own text (with positions, in page units) so Find can search it exactly
+async function pdfWordsOf(pg, vp) {
+  const tc = await pg.getTextContent(), k = PAGE_W / vp.width, words = [];
+  for (const it of tc.items) {
+    if (!it.str?.trim()) continue;
+    const [x, y] = vp.convertToViewportPoint(it.transform[4], it.transform[5]);
+    const w = it.width * vp.scale, h = (it.height || Math.hypot(it.transform[2], it.transform[3])) * vp.scale, n = it.str.length;
+    let off = 0;
+    for (const part of it.str.split(/(\s+)/)) {
+      if (part.trim()) words.push({ t: part, b: [x + w * off / n, y - h, x + w * (off + part.length) / n, y].map(v => Math.round(v * k)) });
+      off += part.length;
+    }
+  }
+  return words;
+}
+async function pdfToPages(file, nb, label = file.name, keep = true) {
   setProgress(`Opening ${label}…`, 0);
   const lib = await loadPdfJs();
   const pdf = await lib.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise;
-  const out = [];
+  const out = [], key = keep && file.size <= PDF_KEEP_MAX ? 'pdf_' + uid() : null;      // the original stays, so pages are sharp when you zoom in
+  if (key) await db.put('blobs', new Blob([file], { type: 'application/pdf' }), key);
   for (let i = 1; i <= pdf.numPages; i++) {
     setProgress(`${label}: page ${i} of ${pdf.numPages}`, i / pdf.numPages);
     const pg = await pdf.getPage(i), vp0 = pg.getViewport({ scale: 1 }), vp = pg.getViewport({ scale: 1400 / vp0.width });
@@ -33,20 +49,9 @@ async function pdfToPages(file, nb, label = file.name) {
     const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
     await pg.render({ canvasContext: ctx, viewport: vp }).promise;
     const p = await canvasToPage(c, nb);
-    try {   // keep the PDF's own text (with positions) so Find can search it exactly
-      const tc = await pg.getTextContent(), k = PAGE_W / vp.width, words = [];
-      for (const it of tc.items) {
-        if (!it.str?.trim()) continue;
-        const [x, y] = vp.convertToViewportPoint(it.transform[4], it.transform[5]);
-        const w = it.width * vp.scale, h = (it.height || Math.hypot(it.transform[2], it.transform[3])) * vp.scale, n = it.str.length;
-        let off = 0;
-        for (const part of it.str.split(/(\s+)/)) {
-          if (part.trim()) words.push({ t: part, b: [x + w * off / n, y - h, x + w * (off + part.length) / n, y].map(v => Math.round(v * k)) });
-          off += part.length;
-        }
-      }
-      if (words.length) { p.pdfWords = words; await db.put('pages', p); }
-    } catch (e) { console.warn(e); }
+    if (key) p.pdf = { k: key, n: i };
+    try { const words = await pdfWordsOf(pg, vp); if (words.length) p.pdfWords = words; } catch (e) { console.warn(e); }
+    await db.put('pages', p);
     out.push(p); pg.cleanup();
   }
   pdf.destroy(); return out;
@@ -265,7 +270,7 @@ async function converterFlow() {
   const tmp = makeNotebook({ title: '(converting) ' + f.name });
   let pages = [];
   try {
-    pages = k === 'pdf' ? await pdfToPages(f, tmp) : await docxToPages(f, tmp);
+    pages = k === 'pdf' ? await pdfToPages(f, tmp, f.name, false) : await docxToPages(f, tmp);
     const base = safeName(f.name.replace(/\.[^.]+$/, ''));
     const blob = v === 'docx' ? await buildDocx('', pages, [], i => setProgress(`Writing page ${i + 1} of ${pages.length}`, (i + 1) / pages.length))
       : await buildPdf(pages, i => setProgress(`Writing page ${i + 1} of ${pages.length}`, (i + 1) / pages.length));
@@ -359,7 +364,7 @@ const HELP = [
     <li>⋯ → <b>Page size</b>: A4, landscape, Letter, square, 16:9, long scroll, whiteboard. Or drag the page edges.</li>
     <li>⋯ → <b>Paper color</b> · <b>Duplicate</b> · <b>Delete</b> · 🔖 bookmark · <b>+ page</b> button</li></ul>`],
   ['Import, convert & export', `
-    <ul><li><b>Import notes</b> (library sidebar): bring in many PDFs, Word files, ZIPs or photos at once. Each becomes a notebook, and folders inside a ZIP are kept.</li>
+    <ul><li><b>Import notes</b> (in Settings): bring in many PDFs, Word files, ZIPs or photos at once. Each becomes a notebook, and folders inside a ZIP are kept.</li>
     <li><b>Convert files</b>: PDF → Word, Word → PDF, or either → notebook</li>
     <li>In a notebook: ⋯ → insert a PDF, slides or a Word document as pages, or <b>photos as pages</b> (great for handouts)</li>
     <li>Export a notebook as <b>PDF</b> or <b>Word</b>, or a page as an image. Then use Share → Save to Files.</li></ul>
@@ -425,8 +430,7 @@ function openHelp(topic = 0) {
 
 // ---------- Start ----------
 boot().then(() => {
-  bootFind(); bootOrganize(); bootPlus(); bootReminders(); bootSync(); bootHistory(); bootPhone(); bootEdit(); bootBoard();
-  $('#helpSide')?.addEventListener('click', () => openHelp());
+  bootFind(); bootOrganize(); bootPlus(); bootReminders(); bootSync(); bootHistory(); bootPhone(); bootEdit(); bootBoard(); bootSharp(); bootSyllabus();
   document.addEventListener('keydown', e => { if (e.key === '?' && !e.target.closest?.('[contenteditable], input, textarea')) openHelp(); });
-  if (!localStorage.getItem('inkbook.seenHelp2')) { try { localStorage.setItem('inkbook.seenHelp2', '1'); } catch { } toast('New: folders, lessons, images, shapes, saved questions, import & convert. Tap Help in the sidebar for a tour.', 6000); }
+  if (!localStorage.getItem('inkbook.seenHelp2')) { try { localStorage.setItem('inkbook.seenHelp2', '1'); } catch { } toast('New: folders, lessons, images, shapes, saved questions, import & convert. Settings has Help & tips for a tour.', 6000); }
 });

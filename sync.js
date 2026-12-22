@@ -381,7 +381,7 @@ function setSyncStatus(s) {
     b.innerHTML = icon(st === 'ok' ? 'cloudok' : st === 'syncing' ? 'sync' : 'cloud') + (st === 'error' ? '<i class="sync-bang">!</i>' : '');
     b.title = { off: 'Sync is off: tap to set up', ok: 'Synced ' + agoText(SY?.last), syncing: 'Syncing…', error: 'Sync problem: tap for details', offline: 'Offline: will sync when you’re back online' }[st];
   }
-  const side = $('#syncSide small'); if (side) side.textContent = st === 'off' ? 'Off' : st === 'syncing' ? 'Syncing…' : st === 'error' ? 'Problem' : st === 'offline' ? 'Offline' : agoText(SY?.last);
+  const side = $('#sSync small'); if (side) side.textContent = st === 'off' ? 'Off' : st === 'syncing' ? 'Syncing…' : st === 'error' ? 'Problem' : st === 'offline' ? 'Offline' : agoText(SY?.last);
 }
 
 // ---------- screens ----------
@@ -489,8 +489,6 @@ function bootSync() {
   const slot = cls => { const s = document.createElement('span'); s.className = 'st-slot ' + cls; return s; };
   $('#remLibBtn')?.before(slot('lib'), mk());
   $('.tb-right')?.prepend(slot('mini'));      // in a notebook: just the icon, tap for details
-  const side = document.createElement('button'); side.id = 'syncSide'; side.innerHTML = `<span data-icon="cloud">${icon('cloud')}</span>Sync<small></small>`; side.onclick = () => guard(syncMenu)();
-  $('#settingsBtn')?.before(side);
   setSyncStatus(); setInterval(() => setSyncStatus(syncing ? 'syncing' : undefined), 60000);
   // while Inkbook is open, check for changes from your other device every minute
   setInterval(() => { if (SY?.on && !document.hidden && !syncing && navigator.onLine && !globalThis.inkBusy?.(3000)) syncNow().catch(() => { }); }, 60000);
