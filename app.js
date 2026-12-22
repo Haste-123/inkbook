@@ -15,7 +15,7 @@ const fmtDate = t => new Date(t).toLocaleDateString(undefined, { month: 'short',
 const safeName = s => (s || 'notes').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'notes';
 const nextFrame = () => new Promise(r => setTimeout(r));
 
-const APP_VERSION = '49';
+const APP_VERSION = '50';
 const PAGE_W = 1000, A4_H = 1414, ZMIN = 0.25, ZMAX = 4, MAX_PX = 12e6;
 // Keep the installed app up to date: check for a new version whenever the app comes back to the
 // front, and switch to it automatically (or offer a one-tap update while a notebook is open).
@@ -1021,8 +1021,8 @@ function runPaintQ() {
   paintRaf = 0; if (pinch?.live) { paintRaf = requestAnimationFrame(runPaintQ); return; }   // wait until the fingers lift
   const sr = scroller.getBoundingClientRect(), mid = sr.top + sr.height / 2;
   const dist = p => { const r = E.els.get(p.id)?.getBoundingClientRect(); return r ? (mid < r.top ? r.top - mid : mid > r.bottom ? mid - r.bottom : 0) : 1e9; };
-  const l = [...paintQ].sort((a, b) => dist(a) - dist(b)), t0 = performance.now();
-  for (const p of l) { if (performance.now() - t0 > 10 && paintQ.size < l.length) break; paintQ.delete(p); const h = paintHow.get(p); paintHow.delete(p); paint(p, h); }
+  const l = [...paintQ].sort((a, b) => dist(a) - dist(b)), t0 = performance.now(); let ink = 0;          // full pages are spread over several frames, so the screen never stalls
+  for (const p of l) { if ((performance.now() - t0 > 10 || ink > 400) && paintQ.size < l.length) break; paintQ.delete(p); const h = paintHow.get(p); paintHow.delete(p); if (!h) ink += p.strokes.length + 1; paint(p, h); }
   if (paintQ.size) paintRaf = requestAnimationFrame(runPaintQ);
 }
 function refreshPage(p) { const el = E.els.get(p.id); if (!el) return; renderTexts(p, el); if (E.visible.has(p.id)) paint(p); }
@@ -1033,7 +1033,7 @@ function currentIndex() {
   return best;
 }
 function scrollToPage(i, smooth) {
-  const el = E.els.get(E.pages[i]?.id); if (!el) return;
+  const el = E.els.get(E.pages[i]?.id); if (!el) return; holdOff?.();
   // Centre the page horizontally (pages can have different widths) and, if it fits, vertically too
   const vw = scroller.clientWidth, vh = scroller.clientHeight;
   const left = el.offsetLeft + el.offsetWidth / 2 - vw / 2;
@@ -1042,7 +1042,7 @@ function scrollToPage(i, smooth) {
   scroller.scrollTo({ top: Math.max(0, top), left: Math.max(0, left), behavior: smooth ? 'smooth' : 'auto' });
 }
 function goToBox(p, box) {
-  let el = E.els.get(p.id); if (!el) return;
+  let el = E.els.get(p.id); if (!el) return; holdOff?.();
   const pad = 24, vw = scroller.clientWidth, vh = scroller.clientHeight - 60;   // leave room for the page counter at the bottom
   const bw = (box[2] - box[0] + pad * 2) * E.unit, bh = (box[3] - box[1] + pad * 2) * E.unit;
   if (bw > vw || bh > vh) { const z = clamp(E.zoom * Math.min(vw / bw, vh / bh), ZMIN, ZMAX); if (z < E.zoom - 0.001) { E.zoom = z; layout(); updateZoomLabel(); el = E.els.get(p.id); } }

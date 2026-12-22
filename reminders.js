@@ -57,8 +57,10 @@ function parseWhen(raw = '') {
   scan(/\b(noon|midday|midnight)\b/gi, 0, m => /mid?night/i.test(m[1]) ? '23:59' : '12:00');
   scan(new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?${MONTH_RE}\\b\\.?`, 'gi'), 1, m => fut(MONTHS3.indexOf(m[2].slice(0, 3).toLowerCase()), +m[1]));
   scan(new RegExp(`\\b${MONTH_RE}\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?\\b`, 'gi'), 1, m => fut(MONTHS3.indexOf(m[1].slice(0, 3).toLowerCase()), +m[2]));
-  scan(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/g, 1, m => { const mo = +m[2] - 1; if (mo > 11) return false; return m[3] ? dayOf(+m[3] < 100 ? 2000 + +m[3] : +m[3], mo, +m[1]) : fut(mo, +m[1]); });
-  scan(/\b(\d{1,2})(?:st|nd|rd|th)\b/gi, 1, m => { const d = +m[1]; let x = dayOf(Y, M, d); if (!x || x < t0) x = dayOf(Y, M + 1, d) || dayOf(Y, M + 2, d); return x; });
+  // "1st draft", "2nd chapter", "1/2 of the worksheet" count things, they aren't dates
+  const after = m => raw.slice(m.index + m[0].length), counts = m => /^\s+(?:draft|chapter|part|half|attempt|try|question|edition|page|unit|version|set|quiz|midterm|exam|test|assignment|lab|report|year|semester|term|problem|exercise|lecture|tutorial|topic|section|essay|homework|hw|paragraph|copy|book|reading|project|floor|week|class|session|meeting|time|round|stage|step|person|draught)s?\b/i.test(after(m)) && !/\b(?:on|by|due|before|until|till)\s+(?:the\s+)?$/i.test(raw.slice(0, m.index)) && +m[1] <= 12;
+  scan(/\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/g, 1, m => { if (!m[3] && /^\s+(?:of|the)\b/i.test(after(m))) return false; const mo = +m[2] - 1; if (mo > 11) return false; return m[3] ? dayOf(+m[3] < 100 ? 2000 + +m[3] : +m[3], mo, +m[1]) : fut(mo, +m[1]); });
+  scan(/\b(\d{1,2})(?:st|nd|rd|th)\b/gi, 1, m => { if (counts(m)) return false; const d = +m[1]; let x = dayOf(Y, M, d); if (!x || x < t0) x = dayOf(Y, M + 1, d) || dayOf(Y, M + 2, d); return x; });
   scan(/\b(?:today|tonight|tdy)\b/gi, 2, () => t0);
   scan(/\b(?:tomorrow|tmrw?|tmw|tmr)\b/gi, 2, () => dayPlus(1));
   scan(/\bin\s+(\d{1,2}|an?|one|two|three|four|five)\s+(days?|weeks?)\b/gi, 2, m => dayPlus((NUMW[m[1].toLowerCase()] || +m[1]) * (/w/i.test(m[2]) ? 7 : 1)));
@@ -76,7 +78,7 @@ function parseWhen(raw = '') {
     go = false; text = text.replace(/[\s,.;:!\-–—(]+$/, '');
     const sp = spans.find(([a, b]) => a < text.length && b >= text.length);
     if (sp) { text = text.slice(0, sp[0]); cut = go = true; continue; }
-    const cm = cut && text.match(/\s+(?:due|by|before|on|at|until|till|this|next|or|and|&|from|for)$/i);
+    const cm = cut && text.match(/\s+(?:the|due|by|before|on|at|until|till|this|next|or|and|&|from|for)$/i);
     if (cm) { text = text.slice(0, cm.index); go = true; }
   }
   text = text.trim();

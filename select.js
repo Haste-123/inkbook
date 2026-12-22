@@ -52,18 +52,20 @@ function pickStart(kind, root, redraw, { first = null, inside = null } = {}) {
   root.addEventListener('toggle', paintPicks, true);             // opening "Done" adds those tasks to what's shown
   const key = e => { if (e.key === 'Escape' && !$('.confirm')) { e.preventDefault(); e.stopPropagation(); pickEnd(); } };
   document.addEventListener('keydown', key, true);
+  let asking = false;
   bar.addEventListener('click', guard(async e => {
     e.stopPropagation(); const c = s => e.target.closest(s);
     if (c('[data-px]')) return pickEnd();
     if (c('[data-pall]')) { const s = shown(), all = chosen().size === s.size; for (const i of s) { if (all) ids.delete(i); else ids.add(i); } return paintPicks(); }
-    const go = chosen(), n = go.size, what = n === 1 ? K.one : K.many; if (!n) return;
+    const go = chosen(), n = go.size, what = n === 1 ? K.one : K.many; if (!n || asking) return;
     if (c('[data-pdone]')) {
       await loadPlan(); for (const t of PLAN.tasks) if (go.has(t.id) && !t.done) { t.done = true; t.doneAt = Date.now(); }
       await savePlan(); pickEnd(); remBadges(); await redraw(); return toast(`✓ ${n} ${what} done`, 1400);
     }
     if (c('[data-pdel]')) {
       const pages = kind === 'nbs' ? ` and all ${n === 1 ? 'its' : 'their'} pages` : '';
-      if (!await confirmBox(`Delete ${n === 1 ? 'this' : `these ${n}`} ${what}${pages}? This can’t be undone.`, n === 1 ? 'Delete' : `Delete ${n}`)) return;
+      asking = true; let yes = false; try { yes = await confirmBox(`Delete ${n === 1 ? 'this' : `these ${n}`} ${what}${pages}? This can’t be undone.`, n === 1 ? 'Delete' : `Delete ${n}`); } finally { asking = false; }
+      if (!yes) return;
       pickEnd(); const k = await K.del(go); if (kind === 'tasks') remBadges(); await redraw(); toast(`${k} ${k === 1 ? K.one : K.many} deleted`, 1600);
     }
   }));
