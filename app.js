@@ -15,7 +15,7 @@ const fmtDate = t => new Date(t).toLocaleDateString(undefined, { month: 'short',
 const safeName = s => (s || 'notes').replace(/[\\/:*?"<>|]+/g, '-').trim() || 'notes';
 const nextFrame = () => new Promise(r => setTimeout(r));
 
-const APP_VERSION = '50';
+const APP_VERSION = '51';
 const PAGE_W = 1000, A4_H = 1414, ZMIN = 0.25, ZMAX = 4, MAX_PX = 12e6;
 // Keep the installed app up to date: check for a new version whenever the app comes back to the
 // front, and switch to it automatically (or offer a one-tap update while a notebook is open).
@@ -142,17 +142,19 @@ const guard = fn => async (...a) => { try { await fn(...a); } catch (e) { consol
 
 // ---------- Settings ----------
 const DEFAULTS = {
-  appName: 'Inkbook', theme: 'auto', accent: '#5b6cff', pencilOnly: false, pencilSeen: false,
+  appName: 'Moonwriter', theme: 'auto', accent: '#5b6cff', pencilOnly: false, pencilSeen: false,
   penStyle: 'fount', shapeSnap: true, hlStraight: false, eraserMode: 'stroke', eraseHlOnly: false, fingerTaps: true,
   shape: 'line', font: 'sans', selMode: 'free', sideOpen: false, sideTab: 'outline',
   paper: 'lined', paperColor: '#ffffff', pageSize: 'a4', sort: 'recent', libLayout: 'grid',
-  uiFont: 'system', desk: 'dots', coverSize: 'm', claudeKey: '',
+  uiFont: 'system', desk: 'dots', coverSize: 'm', claudeKey: '', backdrop: '', backdropDesk: true,
   pen: ['#1f2430', '#2f5bea', '#e5484d', '#18a058', '#8e4ec6', '#f76b15', '#12a594', '#8d8d86'],
   hl: ['#ffe14d', '#7cf29c', '#7cc8ff', '#ff9ad5', '#ffb86b', '#c3a6ff'],
   sizes: null,
 };
 let S = (() => {
   let s; try { s = { ...DEFAULTS, ...JSON.parse(localStorage.getItem('inkbook.settings') || '{}') }; } catch { s = { ...DEFAULTS }; }
+  if (s.appName === 'Inkbook' && !s.renamed) s.appName = DEFAULTS.appName;       // the app got a new name; a name you chose yourself stays
+  s.renamed = true;
   if (s.pressure === false && !s.penStyleSet) { s.penStyle = 'ball'; s.penStyleSet = true; }
   s.pen = [...s.pen, ...DEFAULTS.pen.slice(s.pen.length)].slice(0, 8);
   s.hl = [...s.hl, ...DEFAULTS.hl.slice(s.hl.length)].slice(0, 6);
@@ -162,12 +164,14 @@ let S = (() => {
 function saveSettings() { try { localStorage.setItem('inkbook.settings', JSON.stringify(S)); } catch { } applyTheme(); }
 function applyTheme() {
   const r = document.documentElement;
-  r.dataset.theme = S.theme; r.dataset.font = S.uiFont; r.dataset.desk = S.desk; r.dataset.cover = S.coverSize;
+  const night = !!S.backdrop && BACKDROPS.some(b => b.key === S.backdrop);
+  r.dataset.theme = night ? 'dark' : S.theme; r.dataset.font = S.uiFont; r.dataset.desk = S.desk; r.dataset.cover = S.coverSize;
   r.style.setProperty('--accent', S.accent);
   r.style.setProperty('--accent-soft', S.accent + '29');
   document.title = S.appName; $('#appName').textContent = S.appName;
-  const dark = S.theme === 'dark' || (S.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
+  const dark = night || S.theme === 'dark' || (S.theme === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
   $('meta[name=theme-color]').content = dark ? '#1d1f25' : '#ffffff';
+  globalThis.drawBackdrop?.();
 }
 
 // ---------- Storage (IndexedDB) ----------
@@ -2335,6 +2339,8 @@ function openSettings() {
     <div class="version-row"><span>Version <b>${APP_VERSION}</b></span><button class="chip" id="sUpdate">Check for updates</button></div>
     <div class="field"><label class="lbl">App name</label><input type="text" id="sName" value="${esc(S.appName)}"></div>
     <div class="field"><label class="lbl">Theme</label><div class="seg" id="sTheme">${segHtml([['auto', 'Auto'], ['light', 'Light'], ['dark', 'Dark']], S.theme)}</div></div>
+    <div class="field"><label class="lbl">Night background</label><div class="bd-grid" id="sBackdrop"></div>
+      <label class="toggle"><input type="checkbox" data-k="backdropDesk" ${S.backdropDesk ? 'checked' : ''}><span>Also show it behind the pages of a notebook</span></label></div>
     <div class="field"><label class="lbl">Accent color</label><div class="seg" id="sAccent">${swatchHtml(ACCENTS, S.accent)}<label class="cswatch custom" title="Custom color"><input type="color" id="sAccentCustom" value="${S.accent}"></label></div></div>
     <div class="field"><label class="lbl">Interface font</label><div class="seg" id="sFont">${segHtml([['system', 'System'], ['rounded', 'Rounded'], ['serif', 'Serif'], ['mono', 'Typewriter']], S.uiFont)}</div></div>
     <div class="field"><label class="lbl">Desk behind the pages</label><div class="seg" id="sDesk">${segHtml([['dots', 'Dots'], ['plain', 'Plain'], ['grid', 'Grid'], ['warm', 'Warm wood'], ['night', 'Night']], S.desk)}</div></div>
@@ -2363,7 +2369,8 @@ function openSettings() {
     <div class="modal-actions"><button class="btn primary" data-close>Done</button></div>`);
   setSyncStatus(syncing ? 'syncing' : undefined);
   $('.set-tools', m.el).onclick = e => { const k = e.target.closest('[data-st]')?.dataset.st; if (!k) return; m.close(); guard({ sync: syncMenu, import: importNotesFlow, convert: converterFlow, help: () => openHelp() }[k])(); };
-  wireSeg($('#sTheme', m.el), v => { S.theme = v; saveSettings(); });
+  wireSeg($('#sTheme', m.el), v => { S.theme = v; if (v === 'light' && S.backdrop) { S.backdrop = ''; toast('The night background is off in the light theme', 2200); } saveSettings(); backdropPicker($('#sBackdrop', m.el)); });
+  backdropPicker($('#sBackdrop', m.el));
   wireSeg($('#sAccent', m.el), v => { S.accent = v; saveSettings(); });
   $('#sAccentCustom', m.el).oninput = e => { S.accent = e.target.value; saveSettings(); };
   wireSeg($('#sPaper', m.el), v => { S.paper = v; saveSettings(); });
@@ -2383,7 +2390,7 @@ function openSettings() {
   $('#sBackup', m.el).onclick = guard(async () => { m.close(); await exportBackup(); });
   $('#sRestore', m.el).onclick = guard(async () => { m.close(); await importBackup(); });
   navigator.storage?.estimate?.().then(e => { const el = $('#sStorage', m.el); if (el) el.textContent = `· ${fmtSize(e.usage || 0)} used`; });
-  m.onClose = () => { S.appName = $('#sName', m.el).value.trim() || 'Inkbook'; saveSettings(); if (E.nb) updateToolbar(); else showLibrary(); };
+  m.onClose = () => { S.appName = $('#sName', m.el).value.trim() || 'Moonwriter'; saveSettings(); if (E.nb) updateToolbar(); else showLibrary(); };
 }
 
 // ---------- Migration from v1 ----------

@@ -3,7 +3,7 @@
    Inkbook v14 — quick reminders.
    A bell on every screen opens a panel: type "Lab report due fri 5pm",
    the date, time and subject are picked up for you. Paste a whole list
-   from Notes. Alerts 1 day before (while Inkbook is open or when you
+   from Notes. Alerts 1 day before (while Moonwriter is open or when you
    open it) and "Add to Calendar" for alerts even when it is closed.
    Reminders are the planner's tasks, so they also show in Planner.
    ===================================================================== */
@@ -442,18 +442,18 @@ async function remNotify(title, body, tag) {
 async function toggleAlerts() {
   if (S.remNotify && canNotify() && Notification.permission === 'granted') { S.remNotify = false; saveSettings(); toast('Reminder alerts are off'); return; }
   if (!canNotify()) {
-    openModal(`<h2>Turn on alerts</h2><p class="msg">iPad only lets Inkbook send notifications when it's opened from its <b>Home Screen icon</b> (not from a Safari tab).</p>
-      <ol><li>In Safari, tap <b>Share</b> → <b>Add to Home Screen</b>.</li><li>Open Inkbook from that icon.</li><li>Open Reminders and tap <b>Alerts off</b> again.</li></ol>
-      <p class="hint">Or use <b>Add to Calendar</b>: Calendar alerts work everywhere, even when Inkbook is closed.</p><div class="modal-actions"><button class="btn primary" data-close>OK</button></div>`, 'small');
+    openModal(`<h2>Turn on alerts</h2><p class="msg">iPad only lets Moonwriter send notifications when it's opened from its <b>Home Screen icon</b> (not from a Safari tab).</p>
+      <ol><li>In Safari, tap <b>Share</b> → <b>Add to Home Screen</b>.</li><li>Open Moonwriter from that icon.</li><li>Open Reminders and tap <b>Alerts off</b> again.</li></ol>
+      <p class="hint">Or use <b>Add to Calendar</b>: Calendar alerts work everywhere, even when Moonwriter is closed.</p><div class="modal-actions"><button class="btn primary" data-close>OK</button></div>`, 'small');
     return;
   }
   let p = Notification.permission;
   if (p === 'default') p = await Notification.requestPermission();
-  if (p !== 'granted') { toast(p === 'denied' ? 'Notifications are blocked: turn them on in iPad Settings → Notifications → Inkbook' : 'Alerts not allowed', 5000); return; }
+  if (p !== 'granted') { toast(p === 'denied' ? 'Notifications are blocked: turn them on in iPad Settings → Notifications → Moonwriter' : 'Alerts not allowed', 5000); return; }
   S.remNotify = true; saveSettings();
-  await remNotify('🔔 Alerts are on', 'Inkbook will remind you 1 day before each deadline.', 'rem-on');
+  await remNotify('🔔 Alerts are on', 'Moonwriter will remind you 1 day before each deadline.', 'rem-on');
   openModal(`<h2>Alerts are on 🔔</h2><p class="msg">You'll get a notification <b>1 day before</b> each reminder and exam.</p>
-    <p class="hint">iPad only lets web apps check while they're running, so the alert appears while Inkbook is open, or the moment you next open it. For an alert that arrives even when Inkbook is closed, use <b>Add to Calendar</b> too.</p>
+    <p class="hint">iPad only lets web apps check while they're running, so the alert appears while Moonwriter is open, or the moment you next open it. For an alert that arrives even when Moonwriter is closed, use <b>Add to Calendar</b> too.</p>
     <div class="modal-actions"><button class="btn primary" data-close>Got it</button></div>`, 'small');
   remCheck();
 }
@@ -522,8 +522,8 @@ function toIcs(items, o = {}) {
 function calendarFlow(items) {
   return new Promise(res => {
     const file = new File([toIcs(items)], items.length === 1 ? 'Reminder.ics' : 'Inkbook reminders.ics', { type: 'text/calendar' });
-    const m = openModal(`<h2>Add to Calendar</h2><p class="msg">${items.length === 1 ? esc(items[0].title) : items.length + ' reminders'} with an alert <b>1 day before</b>. Calendar alerts arrive even when Inkbook is closed.</p>
-      <p class="hint">Tap <b>Open in Calendar</b>, then <b>Add All</b>. If a download appears instead, open it from the Downloads list. Changes in Inkbook later won't update the Calendar copy.</p>
+    const m = openModal(`<h2>Add to Calendar</h2><p class="msg">${items.length === 1 ? esc(items[0].title) : items.length + ' reminders'} with an alert <b>1 day before</b>. Calendar alerts arrive even when Moonwriter is closed.</p>
+      <p class="hint">Tap <b>Open in Calendar</b>, then <b>Add All</b>. If a download appears instead, open it from the Downloads list. Changes in Moonwriter later won't update the Calendar copy.</p>
       <div class="modal-actions"><button class="btn" data-close>Cancel</button>${navigator.canShare?.({ files: [file] }) ? '<button class="btn" data-share>Share…</button>' : ''}<button class="btn primary" data-go>Open in Calendar</button></div>`, 'small');
     let ok = false;
     $('[data-go]', m.el).onclick = () => {
@@ -678,7 +678,7 @@ async function calTestFlow() {
 function calSetupFlow(keyOnly = false) {
   return new Promise(res => {
     const m = openModal(`<h2>${keyOnly ? 'New GitHub key' : 'Keep Calendar in sync'}</h2>
-      ${keyOnly ? '' : `<p class="msg">Inkbook keeps a <b>private calendar link</b> up to date. Your iPad Calendar subscribes to it once. After that, every reminder and exam you add, change, tick off or delete here updates in Calendar by itself, with an alert <b>1 day before</b>.</p>
+      ${keyOnly ? '' : `<p class="msg">Moonwriter keeps a <b>private calendar link</b> up to date. Your iPad Calendar subscribes to it once. After that, every reminder and exam you add, change, tick off or delete here updates in Calendar by itself, with an alert <b>1 day before</b>.</p>
       <p class="hint">The link lives in a secret Gist on your GitHub account. It isn't listed anywhere, but anyone who has the exact link could read your reminders, so don't share it.</p>`}
       <h3 class="cs-step">Make a GitHub key</h3>
       <ol class="cs-list"><li>Tap <b>Create key on GitHub</b> and sign in if asked.</li><li>Set <b>Expiration</b> to <b>No expiration</b>. Only <b>gist</b> should be ticked.</li><li>Tap <b>Generate token</b>, copy it (starts with <b>ghp_</b>), come back and paste it below.</li></ol>
@@ -719,7 +719,7 @@ function calSubscribeStep(first = false) {
     <ol class="cs-list"><li>Tap <b>Subscribe in Calendar</b>, then <b>Subscribe</b>.</li>
     <li>On the next screen turn <b>Remove Alerts</b> <b>off</b>, otherwise iPad drops the 1-day-before alerts. Then tap <b>Done</b>.</li>
     <li>For faster updates: iPad <b>Settings → Calendar → Accounts → Fetch New Data</b> → <b>Every 15 Minutes</b>.</li></ol>
-    <p class="hint">You only do this once. Changes in Inkbook reach Calendar on the iPad's next refresh (usually within 15–60 minutes).</p>
+    <p class="hint">You only do this once. Changes in Moonwriter reach Calendar on the iPad's next refresh (usually within 15–60 minutes).</p>
     <div class="modal-actions"><button class="btn" data-copy>Copy link</button><a class="btn primary" href="${esc(web)}">${icon('calendar')}Subscribe in Calendar</a></div>
     <div class="modal-actions" style="margin-top:8px"><button class="btn" data-close>Done</button></div>`, 'small');
   $('[data-copy]', m.el).onclick = async () => { try { await navigator.clipboard.writeText(feed); toast('Link copied. In Settings → Calendar → Accounts → Add Account → Other → Add Subscribed Calendar, paste it.', 6000); } catch { promptText('Calendar link', feed); } };
@@ -774,7 +774,7 @@ globalThis.semChip = () => { const t = semText(); return t && t.w >= 1 && t.w <=
 function semesterForm() {
   return new Promise(res => {
     const s = sem() || {}, m = openModal(`<h2>Semester</h2>
-      <p class="hint" style="margin-top:0">Inkbook shows which week of the semester you're in, groups your tasks by week, and understands dates like <i>week 16 fri</i>.</p>
+      <p class="hint" style="margin-top:0">Moonwriter shows which week of the semester you're in, groups your tasks by week, and understands dates like <i>week 16 fri</i>.</p>
       <div class="field"><label class="lbl">First day of week 1</label><input type="date" data-start value="${esc(s.start || isoDay(today0()))}"></div>
       <div class="field two"><div><label class="lbl">Number of weeks</label><input type="number" data-weeks min="1" max="40" value="${s.weeks || 16}"></div><div><label class="lbl">Name (optional)</label><input type="text" data-sname value="${esc(s.name || '')}" placeholder="e.g. Fall 2026"></div></div>
       <div class="modal-actions">${s.start ? '<button class="btn danger-outline" data-del>Remove</button>' : ''}<button class="btn" data-close>Cancel</button><button class="btn primary" data-ok>Save</button></div>`, 'small');

@@ -1557,3 +1557,25 @@ body.phone.pick-on .fab { display: none; }
 
 /* ---------- v50: small page pictures under the ink ---------- */
 .page canvas.mini { width: 100%; height: 100%; pointer-events: none; }
+
+/* ---------- v51: night backgrounds ---------- */
+#backdrop { position: fixed; inset: 0; z-index: -1; overflow: hidden; pointer-events: none; background: #0c0e18; transform: translateZ(0); }
+#backdrop img { width: 100%; height: 100%; object-fit: cover; object-position: 70% 50%; display: block; }
+#backdrop::after { content: ''; position: absolute; inset: 0; background: rgba(8,9,16,.34); }
+.bd-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; padding: 4px; }
+.bd-grid button { border: 0; background: none; padding: 0; text-align: left; min-width: 0; }
+.bd-grid img, .bd-none { display: block; box-sizing: border-box; width: 100%; aspect-ratio: 16 / 10; object-fit: cover; border-radius: 10px; }
+.bd-none { display: grid; place-items: center; background: var(--surface-2); border: 1px solid var(--border); color: var(--muted); font-size: 13px; }
+.bd-grid b { display: block; margin-top: 5px; font-size: 12px; font-weight: 550; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bd-grid .on img, .bd-grid .on .bd-none { box-shadow: 0 0 0 2px var(--surface), 0 0 0 4.5px var(--accent); }
+.has-bd #library { --muted: #c3c6d6; --surface: rgba(27,29,40,.86); --surface-2: rgba(48,51,66,.86); --border: rgba(255,255,255,.16); }
+.has-bd .lib-side { background: rgba(17,18,27,.74); }
+.has-bd body.phone .lib-side, .has-bd .drawer-open .lib-side { background: #171924; }
+.has-bd .lib-main :is(.crumbs, .lib-sec, .nb-meta, .tg-head, .td-sec, .td-date, .empty, .rem-empty, .pl-sum) { text-shadow: 0 1px 4px rgba(0,0,0,.75); }
+.has-bd .lib-main .tg-head { opacity: 1; }
+.has-bd .lib-main .crumb { color: #fff; }
+.has-bd :is(.side-nav > button.on, .side-nav > button.on svg.i, .tree-row.on, .td-date span) { color: color-mix(in srgb, var(--accent) 45%, #fff); }
+.has-bd.bd-desk #scroller, .has-bd.bd-desk[data-desk] #scroller { background: transparent; }
+.has-bd.bd-desk .page-num, .has-bd.bd-desk .sec-divider { color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.8); }
+.has-bd #library :is(.hb-add, .hs-chip.add, .syl-row.add, .subj-card.sc-new, .sem-set, .ex-add, .new-card .cover) { background: rgba(20,21,31,.62); color: #d6d8e4; }
+.has-bd #library :is(.task.late .tk-main span, .tg-head.late, .td-sec.late, .td-focus.late b, .pl-count.late) { color: #ff8f94; }

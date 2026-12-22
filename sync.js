@@ -391,7 +391,7 @@ async function syncMenu() {
   const v = await menu('Sync between devices', [
     { head: SY.err ? '⚠️ ' + SY.err : `On · last synced ${agoText(SY.last)} · ${SY.repo}` },
     { label: 'Sync now', value: 'now', icon: 'sync' },
-    { label: 'Set up another device', value: 'code', icon: 'link', hint: 'Copies a code to paste into Inkbook on your iPhone' },
+    { label: 'Set up another device', value: 'code', icon: 'link', hint: 'Copies a code to paste into Moonwriter on your iPhone' },
     ...(SY.err ? [{ label: 'Paste a new key', value: 'key', icon: 'edit' }] : []),
     { label: 'Check everything again', value: 'full', icon: 'search', hint: 'Compares every page, if something seems missing' },
     { label: 'Turn off sync on this device', value: 'off', icon: 'x', danger: true, hint: 'Your notes stay on this device and on GitHub' }]);
@@ -413,7 +413,7 @@ async function runSyncWithProgress(full = false) {
 async function copySetupCode() {
   const code = `inkbook-sync:${SY.repo}:${SY.token}`;
   openModal(`<h2>Set up another device</h2>
-    <ol class="cs-list"><li>Tap <b>Copy setup code</b> below.</li><li>On your iPhone, open Inkbook → tap the <b>cloud</b> (top right) → <b>Paste setup code</b>.</li><li>If both devices use the same Apple ID, it pastes straight across (Universal Clipboard). Otherwise send it to yourself in Notes and copy it there.</li></ol>
+    <ol class="cs-list"><li>Tap <b>Copy setup code</b> below.</li><li>On your iPhone, open Moonwriter → tap the <b>cloud</b> (top right) → <b>Paste setup code</b>.</li><li>If both devices use the same Apple ID, it pastes straight across (Universal Clipboard). Otherwise send it to yourself in Notes and copy it there.</li></ol>
     <p class="hint">⚠️ The code contains your sync key. Don't send it to anyone else, and delete the note afterwards if you used one.</p>
     <div class="modal-actions"><button class="btn" data-close>Close</button><button class="btn primary" data-copy>Copy setup code</button></div>`, 'small');
   $('.modal-back:last-child [data-copy]').onclick = async e => { try { await navigator.clipboard.writeText(code); e.target.textContent = 'Copied ✓'; } catch { promptText('Setup code', code); } };
@@ -477,7 +477,7 @@ function syncSetup(keyOnly = false) {
       res(ok); if (!ok) return;
       setSyncStatus();
       await runSyncWithProgress(true);
-      if (!keyOnly && !SY.err) openModal(`<h2>Sync is on ☁️</h2><p class="msg">This ${esc(SY.device)} now syncs by itself: when you open Inkbook, a few seconds after you change something, and when you switch away.</p>
+      if (!keyOnly && !SY.err) openModal(`<h2>Sync is on ☁️</h2><p class="msg">This ${esc(SY.device)} now syncs by itself: when you open Moonwriter, a few seconds after you change something, and when you switch away.</p>
         <p class="hint">To add your iPhone: tap the cloud → <b>Set up another device</b>.</p><div class="modal-actions"><button class="btn primary" data-close>Done</button></div>`, 'small');
     };
   });

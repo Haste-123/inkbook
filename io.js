@@ -259,8 +259,8 @@ async function converterFlow() {
   const f = await pickFile('.pdf,.docx,application/pdf'); if (!f) return;
   const k = kindOf(f.name); if (k !== 'pdf' && k !== 'docx') return toast('Choose a PDF or Word (.docx) file.');
   const v = await menu(`Convert “${f.name}” to…`, k === 'pdf'
-    ? [{ label: 'Word document (.docx)', value: 'docx', hint: 'Each page becomes a full-page picture in Word' }, { label: 'Inkbook notebook', value: 'nb', hint: 'Write and highlight on it' }]
-    : [{ label: 'PDF', value: 'pdf' }, { label: 'Inkbook notebook', value: 'nb', hint: 'Write and highlight on it' }]);
+    ? [{ label: 'Word document (.docx)', value: 'docx', hint: 'Each page becomes a full-page picture in Word' }, { label: 'Moonwriter notebook', value: 'nb', hint: 'Write and highlight on it' }]
+    : [{ label: 'PDF', value: 'pdf' }, { label: 'Moonwriter notebook', value: 'nb', hint: 'Write and highlight on it' }]);
   if (!v) return;
   if (v === 'nb') {
     showProgress('Converting…'); const nb = await fileToNotebook(f, k, curFolder()); closeProgress();
@@ -297,13 +297,13 @@ async function exportBackup() {
   }
   parts.push('}}');
   closeProgress();
-  readyToShare(new Blob(parts, { type: 'application/json' }), `inkbook-backup-${new Date().toISOString().slice(0, 10)}.json`);
+  readyToShare(new Blob(parts, { type: 'application/json' }), `moonwriter-backup-${new Date().toISOString().slice(0, 10)}.json`);
 }
 async function importBackup(file) {
   const f = file || await pickFile('.json,application/json'); if (!f) return;
   showProgress('Restoring backup…');
   const data = JSON.parse(await f.text());
-  if (data.app !== 'inkbook') throw new Error('That file is not an Inkbook backup.');
+  if (data.app !== 'inkbook') throw new Error('That file is not a Moonwriter backup.');
   const blobs = Object.entries(data.blobs || {}).filter(([k]) => !k.startsWith('sync:'));
   for (const [i, [k, u]] of blobs.entries()) {
     setProgress(`File ${i + 1} of ${blobs.length}`, i / blobs.length);
@@ -320,7 +320,7 @@ async function importBackup(file) {
 const HELP = [
   ['Getting started', `
     <p>Your library has <b>folders</b> (one per course or semester, and folders can go inside folders) and <b>notebooks</b>. Tap <b>New</b> to make either. Inside a notebook, pages scroll up and down.</p>
-    <p>The first time you write with Apple Pencil, Inkbook switches to <b>Pencil-only mode</b>: only the Pencil draws, and your palm and fingers scroll and zoom. Turn it on or off with the ✋ button.</p>`],
+    <p>The first time you write with Apple Pencil, Moonwriter switches to <b>Pencil-only mode</b>: only the Pencil draws, and your palm and fingers scroll and zoom. Turn it on or off with the ✋ button.</p>`],
   ['Tools', `
     <p><b>Tap a tool</b> to pick it. <b>Tap it again</b> to open its options (colors, size slider, styles). The colored dot button next to the tools also opens the options.</p>
     <ul>
@@ -332,7 +332,7 @@ const HELP = [
       <li><b>Text</b>: tap to type. Drag the ⠿ handle to move, × to delete. Choose font and size in the options. With Apple Pencil you can handwrite inside a text box and iPad turns it into typed text (Scribble).</li>
       <li><b>Style</b>: select anything with the lasso, then tap <b>Style</b> to change its color, the thickness of handwriting, or the font, size, bold and italic of text. A text box being typed in has its own <b>Aa</b> button.</li>
       <li><b>Save image</b>: select anything with the lasso, then tap <b>Save image</b> → Share / Save → <b>Save Image</b> to put it in your Photos.</li>
-      <li><b>✦ Ask Claude</b>: select a question or formula. <b>Open in the Claude app</b> sends it to Claude using your subscription; copy the reply and tap <b>Paste the answer</b> to put it on your page. With Sync set up, tap <b>Ask here</b> and the answer appears inside Inkbook.</li>
+      <li><b>✦ Ask Claude</b>: select a question or formula. <b>Open in the Claude app</b> sends it to Claude using your subscription; copy the reply and tap <b>Paste the answer</b> to put it on your page. With Sync set up, tap <b>Ask here</b> and the answer appears inside Moonwriter.</li>
       <li><b>Laser pointer</b> (⋯ menu → Tools): a fading red trail for presenting. Never saved. Tap the pen to leave it.</li>
       <li><b>Image</b>: insert from Photos, the camera or Files. You can also drag images in from Photos in Split View, or paste them.</li>
     </ul>
@@ -373,7 +373,7 @@ const HELP = [
     <p>Everything works offline and stays <b>on this iPad only</b>. Settings → <b>Back up everything</b> makes one file. Save it to iCloud Drive now and then. Restore it any time, or on a new iPad.</p>`],
   ['Sync between devices', `
     <ul><li>Tap the <b>cloud</b> (top right of the library) to set it up. Your notes go to a <b>private</b> GitHub repository that only you can see, and every device connected to it stays up to date. It's free.</li>
-    <li>It syncs by itself: when you open Inkbook, a few seconds after you change something, when you leave a notebook and when you switch apps. Tap the cloud → <b>Sync now</b> any time.</li>
+    <li>It syncs by itself: when you open Moonwriter, a few seconds after you change something, when you leave a notebook and when you switch apps. Tap the cloud → <b>Sync now</b> any time.</li>
     <li>To add your iPhone: cloud → <b>Set up another device</b> → <b>Copy setup code</b>, then on the iPhone: cloud → <b>I have a setup code</b>.</li>
     <li>If the same page was changed on two devices before they synced, the device that syncs it last keeps its version.</li></ul>
     <p class="hint">The cloud turns green with a tick when everything is synced, spins while syncing, and shows ! if something needs your attention.</p>`],
@@ -388,8 +388,8 @@ const HELP = [
     <li>Just type, e.g. <i>Lab report due fri 5pm</i> or <i>Quiz 27th</i>: the date and time are picked up for you, and the subject too if you mention it. Or tap Today, Tomorrow, a weekday, or pick a date.</li>
     <li><b>Paste a list</b>: copy your homework list from Notes and paste it. Lines ending in “:” become the subject.</li>
     <li>Tap the box to tick it off; tap the reminder to change it, add a note, or delete it.</li>
-    <li><b>Alerts</b>: tap <b>Alerts off</b> to allow notifications. You'll be reminded 1 day before (while Inkbook is open, or as soon as you open it). The red number on the bell and app icon shows what's due by tomorrow.</li>
-    <li><b>Calendar</b> (bottom of Reminders) → <b>Keep Calendar in sync</b>: one-time setup, then every reminder and exam goes to the iPad Calendar by itself, and edits, ticks and deletes update there too, with an alert 1 day before that arrives even when Inkbook is closed. Updates reach Calendar on the iPad's next refresh (usually 15–60 min).</li></ul>
+    <li><b>Alerts</b>: tap <b>Alerts off</b> to allow notifications. You'll be reminded 1 day before (while Moonwriter is open, or as soon as you open it). The red number on the bell and app icon shows what's due by tomorrow.</li>
+    <li><b>Calendar</b> (bottom of Reminders) → <b>Keep Calendar in sync</b>: one-time setup, then every reminder and exam goes to the iPad Calendar by itself, and edits, ticks and deletes update there too, with an alert 1 day before that arrives even when Moonwriter is closed. Updates reach Calendar on the iPad's next refresh (usually 15–60 min).</li></ul>
     <p class="hint">Reminders also appear in Library → Planner, together with your exams.</p>`],
   ['Presets & gestures', `
     <ul><li><b>Pen presets</b>: the bar on the left edge. Tap one to switch pen, color and size at once. Set up a pen, then tap <b>+</b> to save it. Hold a preset to move, replace or remove it. ‹ hides the bar.</li>
@@ -417,7 +417,7 @@ const HELP = [
   ['Planner & exams', `
     <ul><li>Library → <b>Planner</b>: your exams with a <b>countdown</b>, and study tasks grouped by Overdue, Today, Next 7 days and Later.</li>
     <li>Each subject folder shows its own exams and tasks at the top. Home shows what's <b>coming up</b>.</li>
-    <li>Tap an exam → <b>Make a study plan</b>: Inkbook spreads a review session for each lesson in that subject until the exam, and keeps the day before for practice.</li></ul>`],
+    <li>Tap an exam → <b>Make a study plan</b>: Moonwriter spreads a review session for each lesson in that subject until the exam, and keeps the day before for practice.</li></ul>`],
   ['Keyboard shortcuts', `
     <p>With a keyboard: <b>P</b> pen · <b>H</b> highlighter · <b>E</b> eraser · <b>S</b> shapes · <b>L</b> lasso · <b>T</b> text · <b>K</b> laser · <b>I</b> image · <b>B</b> bookmark · <b>⌘Z</b> / <b>⇧⌘Z</b> undo / redo · <b>⌘C / ⌘X / ⌘V / ⌘D</b> copy / cut / paste / duplicate · <b>⌘A</b> select all · <b>Delete</b> remove selection · <b>?</b> this help</p>`],
 ];
@@ -430,7 +430,7 @@ function openHelp(topic = 0) {
 
 // ---------- Start ----------
 boot().then(() => {
-  bootFind(); bootOrganize(); bootPlus(); bootReminders(); bootSync(); bootHistory(); bootPhone(); bootEdit(); bootBoard(); bootSharp(); bootSyllabus(); bootSelect(); bootSmooth();
+  bootFind(); bootOrganize(); bootPlus(); bootReminders(); bootSync(); bootHistory(); bootPhone(); bootEdit(); bootBoard(); bootSharp(); bootSyllabus(); bootSelect(); bootSmooth(); drawBackdrop();
   document.addEventListener('keydown', e => { if (e.key === '?' && !e.target.closest?.('[contenteditable], input, textarea')) openHelp(); });
   if (!localStorage.getItem('inkbook.seenHelp2')) { try { localStorage.setItem('inkbook.seenHelp2', '1'); } catch { } toast('New: folders, lessons, images, shapes, saved questions, import & convert. Settings has Help & tips for a tour.', 6000); }
 });

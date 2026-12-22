@@ -760,7 +760,7 @@ async function askClaude(p, box) {
   const insertAnswer = async txt => { if (await answerPreview(p, box, txt, lastQ || input.value)) m.close(); };
   $('[data-app]', m.el).onclick = () => {
     const q = input.value.trim() || ASK_PRESETS[0][0]; lastQ = q;
-    const text = `📓 From Inkbook (my handwritten study notes app)${E.nb ? ` · ${E.nb.title}` : ''}${secAt(E.pages.indexOf(p)).lesson ? ` · ${secAt(E.pages.indexOf(p)).lesson.title}` : ''}\n\n${q}\n\n` +
+    const text = `📓 From Moonwriter (my handwritten study notes app)${E.nb ? ` · ${E.nb.title}` : ''}${secAt(E.pages.indexOf(p)).lesson ? ` · ${secAt(E.pages.indexOf(p)).lesson.title}` : ''}\n\n${q}\n\n` +
       `The picture is a part of my notes I selected (handwriting, formulas or slides). If any handwriting is unclear, tell me how you read it. ` +
       `Write all math in LaTeX between $ signs (e.g. $\\frac{x}{2}$, $$\\int_0^1 x^2\\,dx$$) because my notes app typesets it when I paste your answer back. ` +
       `Use short "## " headings, numbered steps and "-" bullets, and finish with a line starting "Answer:".`;
@@ -780,7 +780,7 @@ async function askClaude(p, box) {
       .catch(async () => { const t = await promptText('Paste Claude’s answer', '', 'Long-press here → Paste'); if (t) insertAnswer(t); });
   };
   const bubble = (cls, html) => { const d = document.createElement('div'); d.className = 'bubble ' + cls; d.innerHTML = html; thread.appendChild(d); thread.scrollTop = thread.scrollHeight; return d; };
-  const needKey = () => bubble('note', `<b>One-time setup:</b> answers here use your own Claude API key.<ol><li>Go to <b>platform.claude.com</b> → API keys → Create key.</li><li>Open Inkbook <b>Settings → Ask Claude</b> and paste it in.</li></ol>The Max, Ultra and Team plans include monthly API credits: claim them on claude.ai → Settings → Billing. On other plans a question usually costs a few cents. <button class="chip" data-settings>Open Settings</button>`);
+  const needKey = () => bubble('note', `<b>One-time setup:</b> answers here use your own Claude API key.<ol><li>Go to <b>platform.claude.com</b> → API keys → Create key.</li><li>Open Moonwriter <b>Settings → Ask Claude</b> and paste it in.</li></ol>The Max, Ultra and Team plans include monthly API credits: claim them on claude.ai → Settings → Billing. On other plans a question usually costs a few cents. <button class="chip" data-settings>Open Settings</button>`);
   const showAnswer = (out, text) => {
     out.innerHTML = mdLite(text);
     loadKatex().then(() => { out.innerHTML = `<div class="answer-sheet in-bubble">${mdToHtml(text)}</div>`; }).catch(() => { });

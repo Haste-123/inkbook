@@ -480,7 +480,7 @@ async function beginRecording() {
   const clean = S.recClean !== false;
   let mic, chain = null;
   try { mic = await navigator.mediaDevices.getUserMedia({ audio: clean ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false } : { echoCancellation: true, noiseSuppression: true } }); }
-  catch { return toast('Inkbook needs microphone access. Allow it in iPad Settings → Safari → Microphone.', 5000); }
+  catch { return toast('Moonwriter needs microphone access. Allow it in iPad Settings → Safari → Microphone.', 5000); }
   if (clean) { try { chain = await lectureChain(mic); } catch (e) { console.warn(e); chain = null; } }
   if (!E.nb) { mic.getTracks().forEach(t => t.stop()); chain?.stop(); return; }     // you left the notebook while the microphone was starting
   const stream = chain?.stream || mic;

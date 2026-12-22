@@ -1,6 +1,6 @@
 {
-  "name": "Inkbook",
-  "short_name": "Inkbook",
+  "name": "Moonwriter",
+  "short_name": "Moonwriter",
   "description": "Personal handwritten notes for university",
   "start_url": "./",
   "scope": "./",
